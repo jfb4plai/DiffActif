@@ -47,12 +47,10 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         model: 'claude-sonnet-5-5',
         max_tokens: 16000,
-        // temperature: 0 — deux lectures du même scan doivent donner le même JSON.
-        temperature: 0,
         system: SYSTEM_LECTURE,
         // Le schéma est imposé par l'API, pas demandé dans le prompt :
         // la sortie ne peut pas être du Markdown ni du JSON malformé.
-        output_config: { format: { type: 'json_schema', schema: DOC_SCHEMA } },
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: DOC_SCHEMA } },
         messages: [{
           role: 'user',
           content: [
