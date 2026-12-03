@@ -5,6 +5,19 @@ import { useAuth } from '../contexts/AuthContext'
 import { PROFILS, NIVEAUX, TYPES_ENSEIGNEMENT, PRINCIPES_CUA } from '../lib/constants'
 import { exportSequenceDocx } from '../lib/exportDocx'
 import { apiFetch } from '../lib/apiFetch'
+import ImportFiches from '../components/ImportFiches'
+import { contradictions, nomsDans, normaliser } from '../lib/ficheAmenag'
+
+const NOMS_PILIERS = Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, p.label]))
+
+const CHAMPS_CONTEXTE = [
+  { id: 'effectif', label: 'Effectif et organisation', placeholder: 'Ex : 18 élèves, en îlots de 4, co-enseignement le mardi',
+    aide: 'Détermine les modalités proposées (individuel, binôme, groupes, ateliers).' },
+  { id: 'materiel', label: 'Matériel disponible', placeholder: 'Ex : 1 TBI, 6 tablettes, jetons, pas de wifi pour les élèves',
+    aide: "L'IA ne doit proposer aucun autre matériel que celui-ci (hors papier et tableau). Écrivez « aucun numérique » si c'est le cas." },
+  { id: 'description', label: 'Description de la classe', placeholder: "Ex : acquis fragiles sur la subordination ; bon climat à l'oral ; le travail en binôme fonctionne",
+    aide: 'Vos mots orientent les propositions. Pas de nom, de prénom ni d\'information médicale.' },
+]
 
 export default function Module3_Sequence() {
   const { user, profile } = useAuth()
@@ -20,7 +33,16 @@ export default function Module3_Sequence() {
     nb_seances:       '4',
     profils:          fromModule2.profils ?? [],
     activite_source:  fromModule2.activite ?? '',
+    effectif:         '',
+    materiel:         '',
+    description:      '',
   })
+  const [fiches, setFiches]             = useState({ items: [], noms: [], relu: false })
+  const [arbitrages, setArbitrages]     = useState({})
+  const [questions, setQuestions]       = useState(null)
+  const [reponses, setReponses]         = useState([])
+  const [propositions, setPropositions] = useState(null)
+  const [choisis, setChoisis]           = useState([])
   const [generating, setGenerating] = useState(false)
   const [resultat, setResultat]     = useState('')
   const [texteFinal, setTexteFinal] = useState('')
@@ -29,10 +51,21 @@ export default function Module3_Sequence() {
   const [saving, setSaving]         = useState(false)
   const [exporting, setExporting]   = useState(false)
 
+  // Toute modification en amont rend caducs les questions, propositions et séquence affichées.
+  function reinitialiser() {
+    setQuestions(null)
+    setReponses([])
+    setPropositions(null)
+    setChoisis([])
+    setResultat('')
+    setTexteFinal('')
+    setSaved(false)
+    setError('')
+  }
+
   function update(field, value) {
     setForm(prev => ({ ...prev, [field]: value }))
-    setResultat('')
-    setSaved(false)
+    reinitialiser()
   }
 
   function toggleProfil(val) {
@@ -42,31 +75,105 @@ export default function Module3_Sequence() {
         ? prev.profils.filter(p => p !== val)
         : [...prev.profils, val],
     }))
-    setResultat('')
-    setSaved(false)
+    reinitialiser()
   }
 
-  async function generer() {
-    if (!form.titre || !form.objectif) return
-    setGenerating(true)
-    setError('')
-    setResultat('')
-    setSaved(false)
-    setTexteFinal('')
+  function majFiches(next) {
+    setFiches(next)
+    reinitialiser()
+  }
 
+  function ajouterContexte(texte) {
+    setForm(prev => prev.description.includes(texte)
+      ? prev
+      : { ...prev, description: [prev.description.trim(), texte].filter(Boolean).join('\n') })
+  }
+
+  const gardes = fiches.items.filter(i => i.garde && i.texte.trim())
+  const au = [...new Set(gardes.filter(i => i.type === 'AU').map(i => i.texte.trim()))]
+  const ar = [...new Set(gardes.filter(i => i.type === 'AR').map(i => i.texte.trim()))]
+  const conflits = contradictions([...au, ...ar])
+  const cleConflit = ([a]) => normaliser(a)
+  const conflitsRegles = conflits.every(c => arbitrages[cleConflit(c)]?.trim())
+
+  function contexteIA(extra = {}) {
+    return {
+      titre: form.titre, matiere: form.matiere, niveau: form.niveau, type_enseignement: form.type_enseignement,
+      objectif: form.objectif, nb_seances: form.nb_seances, profils: form.profils,
+      effectif: form.effectif, materiel: form.materiel, description: form.description,
+      au, ar,
+      arbitrages: conflits.map(c => `« ${c[0]} » / « ${c[1]} » : ${arbitrages[cleConflit(c)]}`),
+      reponses: (questions ?? []).map((q, i) => ({ question: q.question, reponse: reponses[i] })),
+      ...extra,
+    }
+  }
+
+  async function appeler(action, context) {
+    const res = await apiFetch('/api/generate', { action, context })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? 'Erreur serveur')
+    return data.text
+  }
+
+  async function lancer(etape, travail) {
+    setGenerating(etape)
+    setError('')
     try {
-      const res = await apiFetch('/api/generate', {
-        action: 'creer_sequence',
-        context: { titre: form.titre, matiere: form.matiere, niveau: form.niveau, type_enseignement: form.type_enseignement, objectif: form.objectif, nb_seances: form.nb_seances, profils: form.profils },
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Erreur serveur')
-      setResultat(data.text)
-      setTexteFinal(data.text)
+      await travail()
     } catch (err) {
       setError(err.message)
     }
     setGenerating(false)
+  }
+
+  async function chargerPropositions(context) {
+    const brut = JSON.parse(await appeler('cua_propositions', context))
+    if (PRINCIPES_CUA.some(p => brut[p.id]?.length !== 3)) {
+      throw new Error("L'IA n'a pas rendu 3 propositions par principe. Relancez.")
+    }
+    // Les numéros d'AR sont convertis en libellés ; un numéro inexistant est ignoré.
+    setPropositions(Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, brut[p.id].map((x, i) => ({
+      ...x, id: `${p.id}-${i}`, pilier: p.id, ar: x.ar.map(n => context.ar[n - 1]).filter(Boolean),
+    }))])))
+    setChoisis([])
+  }
+
+  function demarrer() {
+    reinitialiser()
+    lancer('questions', async () => {
+      const context = { ...contexteIA(), reponses: [] }
+      const { questions: q } = JSON.parse(await appeler('cua_questions', context))
+      const liste = q.slice(0, 4)
+      setQuestions(liste)
+      setReponses(liste.map(() => ''))
+      if (!liste.length) await chargerPropositions(context)
+    })
+  }
+
+  function proposer() {
+    setResultat('')
+    setSaved(false)
+    lancer('propositions', () => chargerPropositions(contexteIA()))
+  }
+
+  const retenues = propositions ? Object.values(propositions).flat().filter(p => choisis.includes(p.id)) : []
+
+  function generer() {
+    setResultat('')
+    setTexteFinal('')
+    setSaved(false)
+    lancer('sequence', async () => {
+      let texte = await appeler('creer_sequence', contexteIA({
+        choix: retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, materiel: p.materiel })),
+      }))
+      // Mention garantie des AR qui ont orienté les choix, quoi que l'IA ait écrit.
+      const influents = [...new Set(retenues.flatMap(p => p.ar))]
+      if (influents.length) {
+        texte += `\n\nAménagements raisonnables ayant orienté les choix retenus :\n${influents.map(l => `- ${l}`).join('\n')}`
+      }
+      setResultat(texte)
+      setTexteFinal(texte)
+    })
   }
 
   async function exporterDocx() {
@@ -86,7 +193,8 @@ export default function Module3_Sequence() {
 
   async function sauvegarder() {
     setSaving(true)
-    await supabase.from('diff_sequences').insert({
+    setError('')
+    const { error: erreur } = await supabase.from('diff_sequences').insert({
       user_id:           user.id,
       titre:             form.titre,
       matiere:           form.matiere,
@@ -98,18 +206,31 @@ export default function Module3_Sequence() {
       sequence_ia:       resultat,
       texte_final:       texteFinal,
     })
-    setSaved(true)
+    if (erreur) setError(`Enregistrement impossible : ${erreur.message}`)
+    else setSaved(true)
     setSaving(false)
   }
 
-  const canGenerate = form.titre.trim() && form.objectif.trim()
+  const manques = [
+    !form.titre.trim() && 'le titre',
+    !form.objectif.trim() && "l'objectif",
+    ...CHAMPS_CONTEXTE.filter(c => !form[c.id].trim()).map(c => `« ${c.label} »`),
+    fiches.items.length > 0 && !fiches.relu && 'la relecture des aménagements',
+    !conflitsRegles && 'votre arbitrage sur les aménagements contradictoires',
+  ].filter(Boolean)
+  const nomsSaisis = nomsDans(
+    [form.titre, form.objectif, form.effectif, form.materiel, form.description, ...reponses, ...Object.values(arbitrages)].join(' \n '),
+    fiches.noms,
+  )
+  const reponsesCompletes = reponses.every(r => r.trim())
+  const bloque = Boolean(generating) || manques.length > 0 || nomsSaisis.length > 0
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Séquence CUA</h1>
         <p className="text-gray-500 text-sm mt-1">
-          Structurez une séquence différenciée selon les 3 principes de la Conception Universelle de l'Apprentissage
+          Répondez aux questions, choisissez parmi 3 propositions par principe de la Conception Universelle de l'Apprentissage, puis générez la séquence
         </p>
       </div>
 
@@ -130,6 +251,23 @@ export default function Module3_Sequence() {
           </div>
         ))}
       </div>
+
+      <ImportFiches value={fiches} onChange={majFiches} onContexte={ajouterContexte} />
+
+      {conflits.length > 0 && (
+        <div className="card border-jfb-rose">
+          <h2 className="font-semibold text-gray-800 mb-2">Aménagements contradictoires : comment trancher ?</h2>
+          {conflits.map(c => (
+            <div key={cleConflit(c)} className="mb-3">
+              <label className="label text-base" htmlFor={`arb-${cleConflit(c)}`}>« {c[0]} » et « {c[1]} »</label>
+              <input id={`arb-${cleConflit(c)}`} className="input text-base" value={arbitrages[cleConflit(c)] ?? ''}
+                placeholder="Ex : carte mentale proposée au choix, jamais imposée"
+                onChange={e => { setArbitrages(prev => ({ ...prev, [cleConflit(c)]: e.target.value })); reinitialiser() }} />
+              <p className="text-sm text-gray-600 mt-1">Votre décision est transmise à l'IA. Vous pouvez aussi décocher une des deux lignes.</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Formulaire */}
       <div className="card">
@@ -180,6 +318,16 @@ export default function Module3_Sequence() {
             </select>
           </div>
 
+          {CHAMPS_CONTEXTE.map(c => (
+            <div key={c.id}>
+              <label className="label" htmlFor={c.id}>{c.label} (obligatoire)</label>
+              <textarea id={c.id} className="input resize-y text-base" rows={c.id === 'description' ? 4 : 2}
+                value={form[c.id]} placeholder={c.placeholder} aria-describedby={`${c.id}-aide`}
+                onChange={e => update(c.id, e.target.value)} />
+              <p id={`${c.id}-aide`} className="text-sm text-gray-600 mt-1">{c.aide}</p>
+            </div>
+          ))}
+
           <div>
             <label className="label">Profils à prendre en compte (facultatif)</label>
             <div className="grid grid-cols-4 gap-2">
@@ -202,13 +350,77 @@ export default function Module3_Sequence() {
         </div>
       </div>
 
-      <button
-        onClick={generer}
-        disabled={!canGenerate || generating}
-        className="btn-accent w-full py-3 text-base font-semibold"
-      >
-        {generating ? 'Génération en cours...' : 'Générer la séquence CUA'}
-      </button>
+      {nomsSaisis.length > 0 && (
+        <p role="alert" className="text-base text-red-700">Retirez de vos saisies ce prénom ou nom présent dans la fiche : {nomsSaisis.join(', ')}</p>
+      )}
+      <div>
+        <button type="button" onClick={demarrer} disabled={bloque} className="btn-accent w-full py-3 text-base font-semibold">
+          {generating === 'questions' ? 'Analyse de votre contexte...' : '1. Préparer les propositions'}
+        </button>
+        {manques.length > 0 && <p className="text-sm text-gray-600 mt-1">Il manque : {manques.join(', ')}.</p>}
+      </div>
+
+      {questions?.length > 0 && (
+        <div className="card">
+          <h2 className="font-semibold text-gray-800 mb-3">Questions avant les propositions</h2>
+          {questions.map((q, i) => {
+            const repondre = v => {
+              setReponses(prev => prev.map((r, j) => (j === i ? v : r)))
+              setPropositions(null); setChoisis([]); setResultat(''); setSaved(false)
+            }
+            return (
+              <div key={i} className="mb-4">
+                <label className="label text-base" htmlFor={`q${i}`}>{q.question}</label>
+                <div className="flex gap-2">
+                  <input id={`q${i}`} className="input text-base" value={reponses[i] ?? ''} placeholder="Votre réponse"
+                    onChange={e => repondre(e.target.value)} />
+                  <button type="button" className="btn-secondary whitespace-nowrap" onClick={() => repondre('Je ne sais pas')}>Je ne sais pas</button>
+                </div>
+                <p className="text-sm text-gray-600 mt-1">{q.pourquoi}</p>
+              </div>
+            )
+          })}
+          <button type="button" onClick={proposer} disabled={bloque || !reponsesCompletes} className="btn-accent w-full py-3 text-base font-semibold">
+            {generating === 'propositions' ? 'Propositions en cours...' : '2. Voir les propositions'}
+          </button>
+        </div>
+      )}
+      {questions?.length === 0 && !propositions && !generating && (
+        <button type="button" onClick={proposer} disabled={bloque} className="btn-secondary">Relancer les propositions</button>
+      )}
+
+      {propositions && (
+        <div className="space-y-4">
+          <h2 className="font-semibold text-gray-800 text-lg">Choisissez vos propositions</h2>
+          {PRINCIPES_CUA.map(p => (
+            <fieldset key={p.id} className="card">
+              <legend className="font-semibold text-base text-jfb-noir px-1">{p.icon} {p.label}</legend>
+              <div className="grid gap-3 md:grid-cols-3">
+                {propositions[p.id].map(x => (
+                  <label key={x.id} className={`block rounded-lg border p-3 cursor-pointer text-base ${choisis.includes(x.id) ? 'border-jfb-rose bg-jfb-beige' : 'border-gray-200'}`}>
+                    <span className="flex items-start gap-2 font-semibold text-gray-800">
+                      <input type="checkbox" className="w-5 h-5 mt-0.5" checked={choisis.includes(x.id)}
+                        onChange={() => { setChoisis(prev => prev.includes(x.id) ? prev.filter(id => id !== x.id) : [...prev, x.id]); setResultat(''); setSaved(false) }} />
+                      {x.titre}
+                    </span>
+                    <span className="block mt-2 text-gray-700">{x.description}</span>
+                    <span className="block mt-2 text-sm text-gray-600">Matériel : {x.materiel}</span>
+                    {x.ar.length > 0 && (
+                      <span className="block mt-2 text-sm font-medium text-jfb-noir">Influencée par un AR : {x.ar.join(' ; ')}</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+              {!propositions[p.id].some(x => choisis.includes(x.id)) && (
+                <p className="text-sm text-gray-600 mt-2">Aucune proposition retenue pour ce principe.</p>
+              )}
+            </fieldset>
+          ))}
+          <button type="button" onClick={generer} disabled={bloque || !retenues.length} className="btn-accent w-full py-3 text-base font-semibold">
+            {generating === 'sequence' ? 'Génération en cours...' : `3. Générer la séquence avec ${retenues.length} choix`}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="card bg-red-50 border-red-200 text-red-700 text-sm">{error}</div>
