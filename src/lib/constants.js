@@ -128,6 +128,18 @@ export const NIVEAUX_MAITRISE = [
 // Références scientifiques RISS validées
 export const REFERENCES_RISS = [
   {
+    id: 'cnesco_2017',
+    auteur: 'Mons, N., Chesné, J.-F., Piquet, N. et Coudroy, T. (Cnesco)',
+    annee: 2017,
+    titre: 'Différenciation pédagogique : comment adapter l\'enseignement à la réussite de tous les élèves ? Dossier de synthèse',
+    riss_id: 'hal-04622717',
+    doi: '',
+    concept: 'CUA / UDL',
+    utilisation: [
+      { module: 'Module 3 — Séquence', detail: 'Objectifs communs et chemins variés sans abaisser l\'exigence' },
+    ],
+  },
+  {
     id: 'rusconi_2025',
     auteur: 'Rusconi, L.',
     annee: 2025,
@@ -136,7 +148,7 @@ export const REFERENCES_RISS = [
     doi: '10.51363/unifr.lth.2025.045',
     concept: 'CUA / UDL',
     utilisation: [
-      { module: 'Module 3 — Séquence', detail: 'Structure des séquences différenciées selon les 3 principes CUA' },
+      { module: 'Module 3 — Séquence', detail: 'Effets d\'une formation à la CUA sur des enseignants (pas de mesure sur les élèves)' },
       { module: 'Tableau de bord', detail: 'Rappel des 3 principes CUA affiché à chaque connexion' },
     ],
   },

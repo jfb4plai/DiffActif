@@ -190,7 +190,7 @@ export async function exportSequenceDocx({
           spacing: { after: 320 },
         }),
 
-        sectionTitle('Séquence différenciée'),
+        sectionTitle('Séquence'),
         ...parseSequence(texteFinal),
 
         spacer(),
@@ -198,7 +198,7 @@ export async function exportSequenceDocx({
         new Paragraph({
           children: [
             new TextRun({
-              text: 'Sources RISS : Rusconi (2025) W4414205903 · Alvarez (2024) W4402615917',
+              text: 'Cadre : CAST (2024), hors corpus RISS. RISS : Alvarez (2024) W4402615917 (présentation de la CUA) · Cnesco (2017) hal-04622717 (objectifs communs, différenciation). Effets de la CUA sur les apprentissages des élèves non solidement établis.',
               size: 16, color: GRAY_TEXT, italics: true,
             }),
           ],
@@ -212,6 +212,33 @@ export async function exportSequenceDocx({
   const blob = await Packer.toBlob(doc)
   const filename = `DiffActif_Sequence_${matiere || 'cours'}_${new Date().toISOString().split('T')[0]}.docx`
   saveAs(blob, filename)
+}
+
+// ──────────────────────────────────────────
+// Fiche classe (Module 3) — 14 pt, interligne 1,5, cases à cocher
+// ──────────────────────────────────────────
+
+export async function exportFicheClasseDocx({ titre, tache, criteres, choix }) {
+  const ligne = (text) => new Paragraph({
+    children: [new TextRun({ text })],
+    spacing: { after: 120, line: 360, lineRule: 'auto' },
+    keepLines: true,
+  })
+  const doc = new Document({
+    styles: { default: { document: { run: { font: 'Arial', size: 28 } } } },
+    sections: [{
+      footers: pageFooter(),
+      children: [
+        new Paragraph({ text: titre || 'Notre tâche', heading: HeadingLevel.TITLE, spacing: { after: 240 } }),
+        sectionTitle('Notre tâche à tous'),
+        ...tache.split('\n').filter(l => l.trim()).map(ligne),
+        ...choix.flatMap(c => [sectionTitle(`${c.titre} : je choisis`), ...c.lignes.map(l => ligne(`☐ ${l}`))]),
+        sectionTitle('C\'est réussi si'),
+        ...criteres.map(l => ligne(`☐ ${l}`)),
+      ],
+    }],
+  })
+  saveAs(await Packer.toBlob(doc), `DiffActif_Fiche_classe_${new Date().toISOString().split('T')[0]}.docx`)
 }
 
 // ──────────────────────────────────────────

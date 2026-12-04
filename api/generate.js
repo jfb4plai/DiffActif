@@ -9,6 +9,7 @@
  */
 
 import { requireUser } from './_auth.js'
+import { SCHEMAS_CUA, MAX_TOKENS_CUA, systemCua, messageCua } from './_cua.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -51,7 +52,9 @@ export default async function handler(req, res) {
           },
         },
       }
-    : null
+    : SCHEMAS_CUA[action]
+      ? { format: { type: 'json_schema', schema: SCHEMAS_CUA[action] } }
+      : null
 
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -63,7 +66,7 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001',
-        max_tokens: action === 'appliquer_au' ? 4096 : action === 'adapter_activite' ? 2000 : action === 'verifier_exercice' ? 800 : 1200,
+        max_tokens: MAX_TOKENS_CUA[action] ?? (action === 'appliquer_au' ? 4096 : action === 'adapter_activite' ? 2000 : action === 'verifier_exercice' ? 800 : 1200),
         // temperature: 0 — sans ça, deux passages du même document divergent.
         temperature: 0,
         system: systemPrompt,
@@ -82,6 +85,10 @@ export default async function handler(req, res) {
 
     const data = await response.json()
     const text = data.content?.[0]?.text ?? ''
+    // Une sortie CUA coupée serait incomplète (JSON illisible ou séquence tronquée).
+    if (MAX_TOKENS_CUA[action] && data.stop_reason === 'max_tokens') {
+      return res.status(502).json({ error: "Réponse de l'IA incomplète (trop longue). Réduisez le nombre de choix ou de séances, puis réessayez." })
+    }
     return res.status(200).json({ text })
 
   } catch (err) {
@@ -190,18 +197,25 @@ Exemple — graphème « ill », amorces "une pas", "une co", "une jon", "la che
 Une chaîne vide vaut mieux qu'un mot approximatif : le pictogramme sera simplement omis.`
   }
 
+  const cua = systemCua(action, base)
+  if (cua) return `${cua}
+${antiClaudisation(niveauLabel, typeLabel)}`
+
   if (action === 'creer_sequence') {
     return `${base}
 
-Tu structures une séquence d'apprentissage différenciée en 4–6 étapes selon la Conception Universelle de l'Apprentissage (CUA).
+Tu structures une séquence d'apprentissage en 4–6 étapes selon la Conception Universelle de l'Apprentissage (CUA) : une seule activité pour toute la classe, un même objectif, les mêmes critères de réussite.
 
 Chaque étape contient :
 - Titre et durée indicative
 - Objectif ciblé
 - Modalité principale (individuel / binôme / groupe / classe entière)
-- Point de différenciation : ce qui change selon le profil
+- Choix offerts à tous les élèves à cette étape (le chemin varie, l'exigence ne change pas)
 
-La séquence doit être réaliste pour un enseignant seul en classe ordinaire.
+La séquence est construite sur les options CUA retenues par l'enseignant : utilise-les toutes, n'en ajoute pas d'autres à leur place.
+Elle est réaliste avec l'effectif, l'organisation et le matériel déclarés.
+Respecte les AU. N'écris aucune version par élève ou par profil. Ne désigne aucun élève.
+N'ajoute, ne retire et ne reformule aucun critère de réussite.
 
 ${antiClaudisation(niveauLabel, typeLabel)}`
   }
@@ -365,13 +379,20 @@ Amorces, dans l'ordre :
 ${(context.amorces ?? []).map((a, i) => `${i + 1}. ${a}`).join('\n')}`
   }
 
+  if (action === 'cua_questions') {
+    return `${messageCua(context)}
+Quelles informations te manquent avant de proposer des options ?`
+  }
+
+  if (action === 'cua_propositions') {
+    return `${messageCua(context)}
+Propose les 3 options pour chacun des 3 principes.`
+  }
+
   if (action === 'creer_sequence') {
-    const profils = (context.profils ?? []).join(', ') || 'hétérogène'
-    return `Crée une séquence différenciée sur :
-Titre / thème : ${context.titre ?? 'Non précisé'}
-Objectif final : ${context.objectif ?? 'Non précisé'}
-Nombre de séances : ${context.nb_seances ?? '4–6'}
-Profils à prendre en compte : ${profils}
+    return `${messageCua(context)}
+Options CUA retenues par l'enseignant :
+${(context.choix ?? []).map((c) => `- [${c.pilier}] ${c.titre} : ${c.description} (matériel : ${c.materiel})`).join('\n')}
 
 Structure la séquence directement, commence par l'étape 1.`
   }
