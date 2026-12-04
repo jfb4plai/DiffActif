@@ -204,17 +204,18 @@ ${antiClaudisation(niveauLabel, typeLabel)}`
   if (action === 'creer_sequence') {
     return `${base}
 
-Tu structures une séquence d'apprentissage différenciée en 4–6 étapes selon la Conception Universelle de l'Apprentissage (CUA).
+Tu structures une séquence d'apprentissage en 4–6 étapes selon la Conception Universelle de l'Apprentissage (CUA) : une seule activité pour toute la classe, un même objectif, les mêmes critères de réussite.
 
 Chaque étape contient :
 - Titre et durée indicative
 - Objectif ciblé
 - Modalité principale (individuel / binôme / groupe / classe entière)
-- Point de différenciation : ce qui change selon le profil
+- Choix offerts à tous les élèves à cette étape (le chemin varie, l'exigence ne change pas)
 
 La séquence est construite sur les options CUA retenues par l'enseignant : utilise-les toutes, n'en ajoute pas d'autres à leur place.
 Elle est réaliste avec l'effectif, l'organisation et le matériel déclarés.
-Respecte les AU et les AR. Quand un AR oriente une étape, écris-le : « AR pris en compte : … ». Ne désigne aucun élève.
+Respecte les AU. N'écris aucune version par élève ou par profil. Ne désigne aucun élève.
+N'ajoute, ne retire et ne reformule aucun critère de réussite.
 
 ${antiClaudisation(niveauLabel, typeLabel)}`
   }

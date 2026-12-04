@@ -3,7 +3,7 @@ import { lireFiche } from '../lib/lireFiche'
 import { nomsDans } from '../lib/ficheAmenag'
 
 /**
- * Import des fiches AménagActif et contrôle des aménagements avant envoi à l'IA.
+ * Import des fiches AménagActif et contrôle des aménagements. Seuls les AU peuvent partir à l'IA, jamais les AR.
  * value = { items: [{ id, type, texte, source, garde }], noms: [], relu: bool }
  */
 export default function ImportFiches({ value, onChange, onContexte }) {
@@ -76,8 +76,8 @@ export default function ImportFiches({ value, onChange, onContexte }) {
       {value.items.length > 0 && (
         <div className="mt-4 space-y-4">
           <p className="text-base text-gray-700">
-            Vérifiez chaque ligne : seules les lignes cochées seront envoyées à l'IA. Corrigez une ligne mal découpée
-            et retirez tout prénom ou information de santé.
+            Vérifiez chaque ligne cochée. Les aménagements universels peuvent être envoyés à l'IA ; les aménagements
+            raisonnables ne le sont jamais, ils vous servent à contrôler vos choix. Retirez tout prénom ou information de santé.
           </p>
           {['AU', 'AR'].map((type) => (
             <fieldset key={type}>
@@ -88,7 +88,7 @@ export default function ImportFiches({ value, onChange, onContexte }) {
                 const trouves = nomsDans(i.texte, value.noms)
                 return (
                   <div key={i.id} className="flex items-start gap-2 mb-2">
-                    <input type="checkbox" className="w-5 h-5 mt-2" checked={i.garde} aria-label={`Envoyer : ${i.texte}`}
+                    <input type="checkbox" className="w-5 h-5 mt-2" checked={i.garde} aria-label={`Retenir : ${i.texte}`}
                       onChange={(e) => majItem(i.id, 'garde', e.target.checked)} />
                     <div className="flex-1">
                       <textarea className="input resize-y text-base" rows={i.texte.length > 80 ? 3 : 1} value={i.texte}
@@ -107,7 +107,7 @@ export default function ImportFiches({ value, onChange, onContexte }) {
           <label className="flex items-start gap-2 text-base font-medium text-gray-800">
             <input type="checkbox" className="w-5 h-5 mt-0.5" checked={value.relu}
               onChange={(e) => onChange({ ...value, relu: e.target.checked })} />
-            J'ai relu ces aménagements : les lignes cochées peuvent être envoyées à l'IA (service externe Anthropic).
+            J'ai relu ces aménagements. Avec l'IA, seuls les aménagements universels cochés sont envoyés (service externe Anthropic).
           </label>
         </div>
       )}

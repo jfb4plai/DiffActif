@@ -6,6 +6,10 @@ import { PROFILS, NIVEAUX, TYPES_ENSEIGNEMENT, PRINCIPES_CUA } from '../lib/cons
 import { exportSequenceDocx } from '../lib/exportDocx'
 import { apiFetch } from '../lib/apiFetch'
 import ImportFiches from '../components/ImportFiches'
+import IconePilier from '../components/IconePilier'
+import ParcoursManuel from '../components/ParcoursManuel'
+import FicheClasse from '../components/FicheClasse'
+import { PILIERS_CUA, assemblerSequence, avecCriteres, lignes, piliersComplets } from '../lib/cua'
 import { contradictions, nomsDans, normaliser } from '../lib/ficheAmenag'
 
 const NOMS_PILIERS = Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, p.label]))
@@ -18,6 +22,8 @@ const CHAMPS_CONTEXTE = [
   { id: 'description', label: 'Description de la classe', placeholder: "Ex : acquis fragiles sur la subordination ; bon climat à l'oral ; le travail en binôme fonctionne",
     aide: 'Vos mots orientent les propositions. Pas de nom, de prénom ni d\'information médicale.' },
 ]
+
+const VIDE = { representation: [], action_expression: [], engagement: [] }
 
 export default function Module3_Sequence() {
   const { user, profile } = useAuth()
@@ -36,7 +42,14 @@ export default function Module3_Sequence() {
     effectif:         '',
     materiel:         '',
     description:      '',
+    tache:            '',
+    criteres:         '',
   })
+  const [mode, setMode]       = useState('ia')
+  const [manuel, setManuel]   = useState(VIDE)
+  const [arVerifies, setArVerifies] = useState(false)
+  // Choix figés au moment de construire la séquence : ils préremplissent la fiche classe.
+  const [fiche, setFiche]     = useState(null)
   const [fiches, setFiches]             = useState({ items: [], noms: [], relu: false })
   const [arbitrages, setArbitrages]     = useState({})
   const [questions, setQuestions]       = useState(null)
@@ -61,6 +74,8 @@ export default function Module3_Sequence() {
     setTexteFinal('')
     setSaved(false)
     setError('')
+    setArVerifies(false)
+    setFiche(null)
   }
 
   function update(field, value) {
@@ -93,16 +108,18 @@ export default function Module3_Sequence() {
   const au = [...new Set(gardes.filter(i => i.type === 'AU').map(i => i.texte.trim()))]
   const ar = [...new Set(gardes.filter(i => i.type === 'AR').map(i => i.texte.trim()))]
   const conflits = contradictions([...au, ...ar])
+  // Seuls les conflits entre AU sont arbitrés pour l'IA : les AR ne quittent pas le navigateur.
+  const conflitsAu = contradictions(au)
   const cleConflit = ([a]) => normaliser(a)
-  const conflitsRegles = conflits.every(c => arbitrages[cleConflit(c)]?.trim())
+  const conflitsRegles = conflitsAu.every(c => arbitrages[cleConflit(c)]?.trim())
 
   function contexteIA(extra = {}) {
     return {
       titre: form.titre, matiere: form.matiere, niveau: form.niveau, type_enseignement: form.type_enseignement,
       objectif: form.objectif, nb_seances: form.nb_seances, profils: form.profils,
       effectif: form.effectif, materiel: form.materiel, description: form.description,
-      au, ar,
-      arbitrages: conflits.map(c => `« ${c[0]} » / « ${c[1]} » : ${arbitrages[cleConflit(c)]}`),
+      au, criteres: lignes(form.criteres).join(' ; '),
+      arbitrages: conflitsAu.map(c => `« ${c[0]} » / « ${c[1]} » : ${arbitrages[cleConflit(c)]}`),
       reponses: (questions ?? []).map((q, i) => ({ question: q.question, reponse: reponses[i] })),
       ...extra,
     }
@@ -131,9 +148,8 @@ export default function Module3_Sequence() {
     if (PRINCIPES_CUA.some(p => brut[p.id]?.length !== 3)) {
       throw new Error("L'IA n'a pas rendu 3 propositions par principe. Relancez.")
     }
-    // Les numéros d'AR sont convertis en libellés ; un numéro inexistant est ignoré.
     setPropositions(Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, brut[p.id].map((x, i) => ({
-      ...x, id: `${p.id}-${i}`, pilier: p.id, ar: x.ar.map(n => context.ar[n - 1]).filter(Boolean),
+      ...x, id: `${p.id}-${i}`, pilier: p.id,
     }))])))
     setChoisis([])
   }
@@ -163,17 +179,25 @@ export default function Module3_Sequence() {
     setTexteFinal('')
     setSaved(false)
     lancer('sequence', async () => {
-      let texte = await appeler('creer_sequence', contexteIA({
+      const texte = await appeler('creer_sequence', contexteIA({
         choix: retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, materiel: p.materiel })),
       }))
-      // Mention garantie des AR qui ont orienté les choix, quoi que l'IA ait écrit.
-      const influents = [...new Set(retenues.flatMap(p => p.ar))]
-      if (influents.length) {
-        texte += `\n\nAménagements raisonnables ayant orienté les choix retenus :\n${influents.map(l => `- ${l}`).join('\n')}`
-      }
-      setResultat(texte)
-      setTexteFinal(texte)
+      const complet = avecCriteres(texte, form.criteres)
+      setResultat(complet)
+      setTexteFinal(complet)
+      setFiche(Object.fromEntries(PILIERS_CUA.map(p => [p.id, retenues.filter(x => x.pilier === p.id).map(x => x.titre)])))
     })
+  }
+
+  function assembler() {
+    const texte = assemblerSequence({
+      objectif: form.objectif, tache: form.tache, criteres: form.criteres,
+      nbSeances: form.nb_seances, propositions: manuel,
+    })
+    setResultat(texte)
+    setTexteFinal(texte)
+    setSaved(false)
+    setFiche(manuel)
   }
 
   async function exporterDocx() {
@@ -203,7 +227,7 @@ export default function Module3_Sequence() {
       objectif:          form.objectif,
       nb_seances:        parseInt(form.nb_seances),
       profils_cibles:    form.profils,
-      sequence_ia:       resultat,
+      sequence_ia:       mode === 'ia' ? resultat : null,
       texte_final:       texteFinal,
     })
     if (erreur) setError(`Enregistrement impossible : ${erreur.message}`)
@@ -214,25 +238,59 @@ export default function Module3_Sequence() {
   const manques = [
     !form.titre.trim() && 'le titre',
     !form.objectif.trim() && "l'objectif",
-    ...CHAMPS_CONTEXTE.filter(c => !form[c.id].trim()).map(c => `« ${c.label} »`),
+    !lignes(form.criteres).length && 'les critères de réussite',
+    mode === 'manuel' && !form.tache.trim() && 'la tâche commune',
+    mode === 'manuel' && !piliersComplets(manuel) && 'au moins une proposition par principe',
+    ...(mode === 'ia' ? CHAMPS_CONTEXTE.filter(c => !form[c.id].trim()).map(c => `« ${c.label} »`) : []),
     fiches.items.length > 0 && !fiches.relu && 'la relecture des aménagements',
-    !conflitsRegles && 'votre arbitrage sur les aménagements contradictoires',
+    mode === 'ia' && !conflitsRegles && 'votre arbitrage sur les aménagements contradictoires',
   ].filter(Boolean)
   const nomsSaisis = nomsDans(
-    [form.titre, form.objectif, form.effectif, form.materiel, form.description, ...reponses, ...Object.values(arbitrages)].join(' \n '),
+    [form.titre, form.objectif, form.tache, form.criteres, form.effectif, form.materiel, form.description,
+      ...reponses, ...Object.values(arbitrages), ...Object.values(manuel).flat()].join(' \n '),
     fiches.noms,
   )
+  const arAVerifier = ar.length > 0 && !arVerifies
   const reponsesCompletes = reponses.every(r => r.trim())
   const bloque = Boolean(generating) || manques.length > 0 || nomsSaisis.length > 0
+
+  const panneauAr = ar.length > 0 && (
+    <div className="card border-jfb-rose">
+      <h2 className="font-semibold text-gray-800 mb-2">Aménagements raisonnables à confronter à vos choix</h2>
+      <ul className="list-disc pl-5 text-base text-gray-700 mb-2">
+        {ar.map(l => <li key={l}>{l}</li>)}
+      </ul>
+      {conflits.filter(c => !conflitsAu.some(a => a[0] === c[0])).map(c => (
+        <p key={c[0]} className="text-base text-red-700 mb-2">Contradiction à trancher dans vos choix : « {c[0]} » et « {c[1]} ».</p>
+      ))}
+      <p className="text-base text-gray-600 mb-2">Ces lignes restent dans votre navigateur. L'IA ne les reçoit pas : elle peut proposer des choses incompatibles.</p>
+      <label className="flex items-start gap-2 text-base font-medium text-gray-800">
+        <input type="checkbox" className="w-5 h-5 mt-0.5" checked={arVerifies} onChange={e => setArVerifies(e.target.checked)} />
+        J'ai vérifié que mes choix restent praticables avec ces aménagements.
+      </label>
+    </div>
+  )
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Séquence CUA</h1>
         <p className="text-gray-500 text-sm mt-1">
-          Répondez aux questions, choisissez parmi 3 propositions par principe de la Conception Universelle de l'Apprentissage, puis générez la séquence
+          Une activité pour toute la classe, un même objectif, les mêmes critères de réussite : seuls les chemins varient.
         </p>
       </div>
+
+      <fieldset className="card">
+        <legend className="font-semibold text-base text-gray-800 px-1">Comment voulez-vous construire la séquence ?</legend>
+        {[['ia', 'Avec l\'IA', 'L\'IA pose des questions et propose des options ; vous choisissez.'],
+          ['manuel', 'Sans IA', 'Vous écrivez vos propositions, puis une banque d\'idées complète. Rien n\'est envoyé à un service d\'IA.']].map(([id, label, aide]) => (
+          <label key={id} className="flex items-start gap-2 text-base text-gray-800 mb-2 cursor-pointer">
+            <input type="radio" name="mode" className="w-5 h-5 mt-0.5" checked={mode === id}
+              onChange={() => { setMode(id); reinitialiser() }} />
+            <span><strong>{label}</strong> : {aide}</span>
+          </label>
+        ))}
+      </fieldset>
 
       {/* Bandeau contexte Module2 */}
       {fromModule2.activite && (
@@ -245,7 +303,7 @@ export default function Module3_Sequence() {
       <div className="grid grid-cols-3 gap-3">
         {PRINCIPES_CUA.map(p => (
           <div key={p.id} className="card py-3 px-4 border-jfb-bordure bg-jfb-subtil">
-            <div className="text-xl mb-1">{p.icon}</div>
+            <div className="mb-1"><IconePilier id={p.id} /></div>
             <div className="text-xs font-semibold text-jfb-noir">{p.label}</div>
             <div className="text-xs text-gray-600 mt-0.5">{p.description}</div>
           </div>
@@ -254,10 +312,10 @@ export default function Module3_Sequence() {
 
       <ImportFiches value={fiches} onChange={majFiches} onContexte={ajouterContexte} />
 
-      {conflits.length > 0 && (
+      {mode === 'ia' && conflitsAu.length > 0 && (
         <div className="card border-jfb-rose">
           <h2 className="font-semibold text-gray-800 mb-2">Aménagements contradictoires : comment trancher ?</h2>
-          {conflits.map(c => (
+          {conflitsAu.map(c => (
             <div key={cleConflit(c)} className="mb-3">
               <label className="label text-base" htmlFor={`arb-${cleConflit(c)}`}>« {c[0]} » et « {c[1]} »</label>
               <input id={`arb-${cleConflit(c)}`} className="input text-base" value={arbitrages[cleConflit(c)] ?? ''}
@@ -318,7 +376,25 @@ export default function Module3_Sequence() {
             </select>
           </div>
 
-          {CHAMPS_CONTEXTE.map(c => (
+          <div>
+            <label className="label text-base" htmlFor="criteres">Critères de réussite communs (obligatoire, un par ligne)</label>
+            <textarea id="criteres" className="input resize-y text-base" rows={3} value={form.criteres} aria-describedby="criteres-aide"
+              placeholder={'Ex : la réponse cite deux causes\nEx : le mot « densité » est employé correctement'}
+              onChange={e => update('criteres', e.target.value)} />
+            <p id="criteres-aide" className="text-base text-gray-600 mt-1">Les mêmes quel que soit le moyen choisi par l'élève. Ils sont recopiés tels quels dans la séquence et la fiche classe.</p>
+          </div>
+
+          {mode === 'manuel' && (
+            <div>
+              <label className="label text-base" htmlFor="tache">Tâche commune à toute la classe (obligatoire)</label>
+              <textarea id="tache" className="input resize-y text-base" rows={2} value={form.tache} aria-describedby="tache-aide"
+                placeholder="Ex : expliquer à quelqu'un qui n'était pas là pourquoi la glace flotte"
+                onChange={e => update('tache', e.target.value)} />
+              <p id="tache-aide" className="text-base text-gray-600 mt-1">Une seule tâche pour tous ; les choix portent sur la façon d'y arriver.</p>
+            </div>
+          )}
+
+          {mode === 'ia' && CHAMPS_CONTEXTE.map(c => (
             <div key={c.id}>
               <label className="label" htmlFor={c.id}>{c.label} (obligatoire)</label>
               <textarea id={c.id} className="input resize-y text-base" rows={c.id === 'description' ? 4 : 2}
@@ -353,10 +429,23 @@ export default function Module3_Sequence() {
       {nomsSaisis.length > 0 && (
         <p role="alert" className="text-base text-red-700">Retirez de vos saisies ce prénom ou nom présent dans la fiche : {nomsSaisis.join(', ')}</p>
       )}
+      {mode === 'manuel' && (
+        <>
+          <ParcoursManuel value={manuel} onChange={v => { setManuel(v); setResultat(''); setSaved(false); setArVerifies(false); setFiche(null) }} />
+          {panneauAr}
+        </>
+      )}
       <div>
-        <button type="button" onClick={demarrer} disabled={bloque} className="btn-accent w-full py-3 text-base font-semibold">
-          {generating === 'questions' ? 'Analyse de votre contexte...' : '1. Préparer les propositions'}
-        </button>
+        {mode === 'ia' ? (
+          <button type="button" onClick={demarrer} disabled={bloque} className="btn-accent w-full py-3 text-base font-semibold">
+            {generating === 'questions' ? 'Analyse de votre contexte...' : '1. Préparer les propositions'}
+          </button>
+        ) : (
+          <button type="button" onClick={assembler} disabled={bloque || arAVerifier} className="btn-accent w-full py-3 text-base font-semibold">
+            Assembler la séquence
+          </button>
+        )}
+        {mode === 'manuel' && arAVerifier && <p className="text-base text-gray-600 mt-1">Cochez la vérification des aménagements raisonnables.</p>}
         {manques.length > 0 && <p className="text-sm text-gray-600 mt-1">Il manque : {manques.join(', ')}.</p>}
       </div>
 
@@ -394,20 +483,17 @@ export default function Module3_Sequence() {
           <h2 className="font-semibold text-gray-800 text-lg">Choisissez vos propositions</h2>
           {PRINCIPES_CUA.map(p => (
             <fieldset key={p.id} className="card">
-              <legend className="font-semibold text-base text-jfb-noir px-1">{p.icon} {p.label}</legend>
+              <legend className="font-semibold text-base text-jfb-noir px-1"><IconePilier id={p.id} className="inline w-6 h-6 mr-2" />{p.label}</legend>
               <div className="grid gap-3 md:grid-cols-3">
                 {propositions[p.id].map(x => (
                   <label key={x.id} className={`block rounded-lg border p-3 cursor-pointer text-base ${choisis.includes(x.id) ? 'border-jfb-rose bg-jfb-beige' : 'border-gray-200'}`}>
                     <span className="flex items-start gap-2 font-semibold text-gray-800">
                       <input type="checkbox" className="w-5 h-5 mt-0.5" checked={choisis.includes(x.id)}
-                        onChange={() => { setChoisis(prev => prev.includes(x.id) ? prev.filter(id => id !== x.id) : [...prev, x.id]); setResultat(''); setSaved(false) }} />
+                        onChange={() => { setChoisis(prev => prev.includes(x.id) ? prev.filter(id => id !== x.id) : [...prev, x.id]); setResultat(''); setSaved(false); setArVerifies(false); setFiche(null) }} />
                       {x.titre}
                     </span>
                     <span className="block mt-2 text-gray-700">{x.description}</span>
                     <span className="block mt-2 text-sm text-gray-600">Matériel : {x.materiel}</span>
-                    {x.ar.length > 0 && (
-                      <span className="block mt-2 text-sm font-medium text-jfb-noir">Influencée par un AR : {x.ar.join(' ; ')}</span>
-                    )}
                   </label>
                 ))}
               </div>
@@ -416,7 +502,8 @@ export default function Module3_Sequence() {
               )}
             </fieldset>
           ))}
-          <button type="button" onClick={generer} disabled={bloque || !retenues.length} className="btn-accent w-full py-3 text-base font-semibold">
+          {panneauAr}
+          <button type="button" onClick={generer} disabled={bloque || !retenues.length || arAVerifier} className="btn-accent w-full py-3 text-base font-semibold">
             {generating === 'sequence' ? 'Génération en cours...' : `3. Générer la séquence avec ${retenues.length} choix`}
           </button>
         </div>
@@ -430,27 +517,26 @@ export default function Module3_Sequence() {
       {resultat && (
         <div className="card border-jfb-bordure">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-gray-800">Séquence générée</h2>
-            <span className="text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded-full">80% IA — à adapter</span>
+            <h2 className="font-semibold text-gray-800">{mode === 'ia' ? 'Séquence générée' : 'Votre séquence'}</h2>
+            <span className="text-sm text-gray-600 bg-gray-100 px-2 py-1 rounded-full">{mode === 'ia' ? '80% IA — à adapter' : 'Sans IA'}</span>
           </div>
 
-          <div className="bg-jfb-subtil rounded-xl p-4 mb-4 text-sm text-gray-700 whitespace-pre-wrap leading-relaxed border border-jfb-bordure">
-            {resultat}
-          </div>
+          {mode === 'ia' && (
+            <div className="bg-jfb-subtil rounded-xl p-4 mb-4 text-base text-gray-700 whitespace-pre-wrap leading-relaxed border border-jfb-bordure">
+              {resultat}
+            </div>
+          )}
 
           <div>
             <label className="label">Votre version finalisée (personnalisez, ajustez)</label>
             <textarea
-              className="input resize-none h-64"
+              className="input resize-y h-64 text-base"
               value={texteFinal}
               onChange={e => { setTexteFinal(e.target.value); setSaved(false) }}
             />
           </div>
 
           <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
-            <p className="text-xs text-gray-400">
-              Fondé sur : Rusconi (2025) · Alvarez (2024) — corpus RISS W4414205903, W4402615917
-            </p>
             <div className="flex gap-2">
               <button
                 onClick={exporterDocx}
@@ -470,6 +556,28 @@ export default function Module3_Sequence() {
           </div>
         </div>
       )}
+
+      {resultat && fiche && (
+        <FicheClasse
+          key={resultat}
+          titre={form.titre}
+          tacheInitiale={mode === 'manuel' ? form.tache : form.objectif}
+          criteresInitiaux={form.criteres}
+          choixInitiaux={fiche}
+          nomsInterdits={t => nomsDans(t, fiches.noms)}
+        />
+      )}
+
+      <div className="text-base text-gray-600 border-t border-gray-200 pt-4">
+        <h2 className="font-semibold text-gray-800">Sur quoi repose cet écran</h2>
+        <ul className="list-disc pl-5 mt-1 space-y-1">
+          <li>CAST (2024), lignes directrices 3.0 : cadre des trois principes. Hors corpus RISS.</li>
+          <li>Alvarez (2024), RISS W4402615917 : présentation de la CUA, sans mesure d'effet.</li>
+          <li>Rusconi (2025), RISS W4414205903 : effets d'une formation à la CUA sur des enseignants, pas sur les élèves.</li>
+          <li>Cnesco (2017), RISS hal-04622717 : des objectifs communs et des chemins variés, sans abaisser l'exigence. Porte sur la différenciation, pas sur la CUA.</li>
+        </ul>
+        <p className="mt-2">La CUA est un cadre de conception : ses effets sur les apprentissages des élèves restent à établir solidement.</p>
+      </div>
     </div>
   )
 }
