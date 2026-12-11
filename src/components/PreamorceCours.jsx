@@ -11,8 +11,9 @@ async function appeler(action, context) {
   const res = await apiFetch('/api/generate', { action, context })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || 'La génération a échoué. Réessayez.')
-  const obj = JSON.parse(data.text)
-  if (!obj || typeof obj !== 'object') throw new Error('Réponse illisible. Réessayez.')
+  let obj
+  try { obj = JSON.parse(data.text) } catch { obj = null }
+  if (!obj || typeof obj !== 'object') throw new Error("Réponse illisible de l'IA. Réessayez.")
   return obj
 }
 
@@ -131,7 +132,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
       <div className="card space-y-4">
         <h2 className="font-semibold text-gray-800">1. Votre cours</h2>
         <Champ id="pre-fichier" label="Fichier du cours (PDF, Word ou image)"
-          aide="Lu dans votre navigateur ; le texte n'est envoyé à l'IA que si vous cliquez sur « Extraire les notions ». Rien n'est conservé.">
+          aide="Les PDF et images passent par un service de lecture de texte ; le texte n'est envoyé à l'IA pour extraire les notions que lorsque vous cliquez sur le bouton. Les fichiers Word sont lus dans votre navigateur. Rien n'est conservé.">
           <input id="pre-fichier" type="file" disabled={lecture} className="text-base"
             accept=".pdf,.docx,.jpg,.jpeg,.png,.webp" onChange={lireFichier} />
         </Champ>
@@ -216,8 +217,12 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
           ))}
           {lienMetier.trim() && (
             <div className="border border-jfb-bordure rounded-xl p-3">
-              <p className="text-base font-semibold text-gray-800">Item lié au métier ou à la vie courante</p>
-              <p className="text-base text-gray-800">{lienMetier}</p>
+              <Champ id="pre-lien-metier" label="Item lié au métier ou à la vie courante"
+                aide="Proposition de l'IA : reliez-la à ce que vos élèves vivent vraiment. Pas de nom d'élève.">
+                <textarea id="pre-lien-metier" rows={2} className="input text-base" value={lienMetier}
+                  placeholder="Ex : Sur un bon de commande, quel mot est le sujet de « Le client paie » ?"
+                  onChange={e => { setLienMetier(e.target.value); modifie() }} />
+              </Champ>
             </div>
           )}
         </div>
