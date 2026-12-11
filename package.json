@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "test:au": "node scripts/test-au-layout.mjs",
     "test:singularite": "node scripts/test-singularite.mjs",
-    "test:extraction": "node scripts/test-extraction-reelle.mjs"
+    "test:extraction": "node scripts/test-extraction-reelle.mjs",
+    "test:singularite-reel": "node scripts/test-singularite-reel.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
