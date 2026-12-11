@@ -26,6 +26,7 @@ RÈGLES D'ÉCRITURE ABSOLUES :
 const base = 'Tu es un conseiller pédagogique FWB spécialisé en différenciation pédagogique et inclusion scolaire.\nContexte : secondaire, activité de classe, matière : sciences.'
 
 async function appeler(context) {
+  const t0 = Date.now()
   const resp = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
@@ -42,6 +43,7 @@ async function appeler(context) {
     process.exit(2)
   }
   const data = await resp.json()
+  console.log(`  appel ${((Date.now() - t0) / 1000).toFixed(1)} s · ${data.usage?.output_tokens} tokens · stop: ${data.stop_reason}`)
   const lot = JSON.parse(data.content.find((b) => b.type === 'text').text)
   const out = {}
   for (const p of Object.keys(lot)) out[p] = lot[p].map((x, i) => ({ ...x, pilier: p, id: `${p}-${i}` }))

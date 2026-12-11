@@ -30,7 +30,7 @@ for (const a of ['cua_extraire', 'cua_preamorce', 'cua_juger']) {
   assert.ok(SCHEMAS_CUA[a], a)
   assert.ok(MAX_TOKENS_CUA[a] > 0, a)
 }
-assert.ok(MAX_TOKENS_CUA.cua_propositions >= 5000)
+assert.ok(MAX_TOKENS_CUA.cua_propositions >= 8000)
 const msg2 = messageCua({
   titre: 't', objectif: 'o', criteres: 'c',
   notions: [{ id: 'n1', libelle: 'Noyau', cle: true }],
@@ -46,6 +46,8 @@ const msg3 = messageCua({
 })
 assert.ok(msg3.includes("note de l'enseignant : Ils parlent de « boule »"), 'notes du comptage')
 assert.ok(/ancrage/i.test(systemCua('cua_propositions', '')))
+assert.ok(/entre crochets/.test(systemCua('cua_propositions', '')), 'prompt : ids entre crochets')
+assert.ok(msg2.includes('[n1] Noyau'), 'id de notion avant le libellé')
 const juge = systemCua('cua_juger', '')
 assert.ok(juge && /conviendrait à une autre classe/.test(juge))
 assert.ok(/\bid\b/.test(juge))

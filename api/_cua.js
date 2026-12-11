@@ -38,7 +38,7 @@ export const SCHEMAS_CUA = {
 
 export const MAX_TOKENS_CUA = {
   cua_questions: 900,
-  cua_propositions: 5000,
+  cua_propositions: 8000,
   creer_sequence: 3000,
   cua_extraire: 1500,
   cua_preamorce: 2000,
@@ -67,7 +67,7 @@ Tu proposes, pour chacun des 3 principes de la Conception Universelle de l'Appre
 Les 3 options d'un principe permettent d'atteindre les mêmes critères de réussite, visent le même niveau d'exigence et diffèrent réellement par leur démarche.
 Chaque option tient compte du niveau, de l'effectif, de l'organisation et du matériel déclarés. N'utilise aucun matériel non déclaré, hors papier et tableau si l'enseignant ne les exclut pas.
 N'invente rien sur la classe. Ce qui est répondu « Je ne sais pas » reste inconnu.
-Si la préamorce de la classe est fournie, chaque proposition porte un ancrage : elle cite une notion (notion_id), une catégorie dont le comptage est supérieur à zéro, et dit ce que ce comptage change dans la proposition (effet). Une proposition qui ne changerait pas si les comptages changeaient est à refuser.
+Si la préamorce de la classe est fournie, chaque proposition porte un ancrage : elle cite une notion (notion_id), une catégorie dont le comptage est supérieur à zéro, et dit ce que ce comptage change dans la proposition (effet). Le notion_id de l'ancrage est obligatoirement l'un des identifiants écrits entre crochets dans le bloc « Préamorce de la classe » (par exemple n1), jamais un identifiant inventé ; la categorie est obligatoirement une catégorie dont le comptage est supérieur à zéro pour cette notion. Une proposition qui ne changerait pas si les comptages changeaient est à refuser.
 ${RESPECT}`
   }
   if (action === 'cua_extraire') return systemExtraire(base)
@@ -85,7 +85,7 @@ function blocPreamorce(c) {
     const nombres = CAT_LABELS.map(([cle, lib]) => `${lib} : ${k[cle] ?? 0}`).join(', ')
     const texteNote = c.notes?.[n.id] || k.note
     const note = texteNote ? ` | note de l'enseignant : ${texteNote}` : ''
-    return `- ${n.libelle} (clé : ${n.cle ? 'oui' : 'non'}) — ${nombres}${note}`
+    return `- [${n.id}] ${n.libelle} (clé : ${n.cle ? 'oui' : 'non'}) — ${nombres}${note}`
   })
   const mots = (c.mots_obstacles ?? []).join(', ')
   return `\nPréamorce de la classe :\n${lignes.join('\n')}\n\nMots-obstacles : ${mots || 'aucun'}\n\nFreins d'accrochage signalés : ${c.freins || 'aucun'}\n`
