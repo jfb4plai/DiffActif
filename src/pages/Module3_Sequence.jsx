@@ -8,9 +8,12 @@ import { apiFetch } from '../lib/apiFetch'
 import ImportFiches from '../components/ImportFiches'
 import IconePilier from '../components/IconePilier'
 import ParcoursManuel from '../components/ParcoursManuel'
+import PreamorceCours from '../components/PreamorceCours'
 import FicheClasse from '../components/FicheClasse'
 import { PILIERS_CUA, assemblerSequence, avecCriteres, lignes, piliersComplets } from '../lib/cua'
 import { contradictions, nomsDans, normaliser } from '../lib/ficheAmenag'
+import { genererSingulier } from '../lib/boucleSingularite'
+import { champsPreamorce, ligneAncrage, MESSAGE_ECHEC } from '../lib/preamorceContexte'
 
 const NOMS_PILIERS = Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, p.label]))
 
@@ -22,6 +25,13 @@ const CHAMPS_CONTEXTE = [
   { id: 'description', label: 'Description de la classe', placeholder: "Ex : acquis fragiles sur la subordination ; bon climat à l'oral ; le travail en binôme fonctionne",
     aide: 'Vos mots orientent les propositions. Pas de nom, de prénom ni d\'information médicale.' },
 ]
+
+// Facultatif : absent de la liste des champs obligatoires (CHAMPS_CONTEXTE).
+const CHAMP_FREINS = {
+  id: 'freins', label: "Freins d'accrochage observés (facultatif)",
+  placeholder: 'Ex : peu de lien visible avec les cours d\'atelier ; deux élèves allophones débutants en français',
+  aide: 'Orientent la préamorce (un item sur le lien avec le métier) et les propositions d\'engagement. Pas de nom ni d\'information médicale.',
+}
 
 const VIDE = { representation: [], action_expression: [], engagement: [] }
 
@@ -42,6 +52,7 @@ export default function Module3_Sequence() {
     effectif:         '',
     materiel:         '',
     description:      '',
+    freins:           '',
     tache:            '',
     criteres:         '',
   })
@@ -55,6 +66,8 @@ export default function Module3_Sequence() {
   const [questions, setQuestions]       = useState(null)
   const [reponses, setReponses]         = useState([])
   const [propositions, setPropositions] = useState(null)
+  // Données de la préamorce comptée (null tant que le verrou n'est pas satisfait). Le composant garde son état interne.
+  const [preamorce, setPreamorce] = useState(null)
   const [choisis, setChoisis]           = useState([])
   const [generating, setGenerating] = useState(false)
   const [resultat, setResultat]     = useState('')
@@ -118,6 +131,7 @@ export default function Module3_Sequence() {
       titre: form.titre, matiere: form.matiere, niveau: form.niveau, type_enseignement: form.type_enseignement,
       objectif: form.objectif, nb_seances: form.nb_seances, profils: form.profils,
       effectif: form.effectif, materiel: form.materiel, description: form.description,
+      ...champsPreamorce(preamorce, form.freins),
       au, criteres: lignes(form.criteres).join(' ; '),
       arbitrages: conflitsAu.map(c => `« ${c[0]} » / « ${c[1]} » : ${arbitrages[cleConflit(c)]}`),
       reponses: (questions ?? []).map((q, i) => ({ question: q.question, reponse: reponses[i] })),
@@ -143,14 +157,15 @@ export default function Module3_Sequence() {
     setGenerating(false)
   }
 
+  // Lot ancré sur les comptages et contre-épreuvé ; en échec, aucun lot n'est affiché et l'état précédent est conservé.
   async function chargerPropositions(context) {
-    const brut = JSON.parse(await appeler('cua_propositions', context))
-    if (PRINCIPES_CUA.some(p => brut[p.id]?.length !== 3)) {
-      throw new Error("L'IA n'a pas rendu 3 propositions par principe. Relancez.")
+    if (!preamorce) throw new Error("La préamorce comptée est requise avant les propositions.")
+    const r = await genererSingulier({ appeler, context, notions: preamorce.notions, comptages: preamorce.comptages })
+    if (r.statut !== 'ok') {
+      setError(MESSAGE_ECHEC)
+      return
     }
-    setPropositions(Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, brut[p.id].map((x, i) => ({
-      ...x, id: `${p.id}-${i}`, pilier: p.id,
-    }))])))
+    setPropositions(r.propositions)
     setChoisis([])
   }
 
@@ -241,13 +256,14 @@ export default function Module3_Sequence() {
     !lignes(form.criteres).length && 'les critères de réussite',
     mode === 'manuel' && !form.tache.trim() && 'la tâche commune',
     mode === 'manuel' && !piliersComplets(manuel) && 'au moins une proposition par principe',
+    mode === 'ia' && !preamorce && 'la préamorce faite avec la classe (retour de comptage sur les notions clés)',
     ...(mode === 'ia' ? CHAMPS_CONTEXTE.filter(c => !form[c.id].trim()).map(c => `« ${c.label} »`) : []),
     fiches.items.length > 0 && !fiches.relu && 'la relecture des aménagements',
     mode === 'ia' && !conflitsRegles && 'votre arbitrage sur les aménagements contradictoires',
   ].filter(Boolean)
   const nomsSaisis = nomsDans(
-    [form.titre, form.objectif, form.tache, form.criteres, form.effectif, form.materiel, form.description,
-      ...reponses, ...Object.values(arbitrages), ...Object.values(manuel).flat()].join(' \n '),
+    [form.titre, form.objectif, form.tache, form.criteres, form.effectif, form.materiel, form.description, form.freins,
+      ...(mode === 'ia' ? Object.values(preamorce?.notes ?? {}) : []), ...reponses, ...Object.values(arbitrages), ...Object.values(manuel).flat()].join(' \n '),
     fiches.noms,
   )
   const arAVerifier = ar.length > 0 && !arVerifies
@@ -286,7 +302,7 @@ export default function Module3_Sequence() {
           ['manuel', 'Sans IA', 'Vous écrivez vos propositions, puis une banque d\'idées complète. Rien n\'est envoyé à un service d\'IA.']].map(([id, label, aide]) => (
           <label key={id} className="flex items-start gap-2 text-base text-gray-800 mb-2 cursor-pointer">
             <input type="radio" name="mode" className="w-5 h-5 mt-0.5" checked={mode === id}
-              onChange={() => { setMode(id); reinitialiser() }} />
+              onChange={() => { setMode(id); reinitialiser(); setPreamorce(null) }} />
             <span><strong>{label}</strong> : {aide}</span>
           </label>
         ))}
@@ -404,6 +420,16 @@ export default function Module3_Sequence() {
             </div>
           ))}
 
+          {mode === 'ia' && (
+            <div>
+              <label className="label" htmlFor={CHAMP_FREINS.id}>{CHAMP_FREINS.label}</label>
+              <textarea id={CHAMP_FREINS.id} className="input resize-y text-base" rows={2}
+                value={form.freins} placeholder={CHAMP_FREINS.placeholder} aria-describedby={`${CHAMP_FREINS.id}-aide`}
+                onChange={e => update(CHAMP_FREINS.id, e.target.value)} />
+              <p id={`${CHAMP_FREINS.id}-aide`} className="text-sm text-gray-600 mt-1">{CHAMP_FREINS.aide}</p>
+            </div>
+          )}
+
           <div>
             <label className="label">Profils à prendre en compte (facultatif)</label>
             <div className="grid grid-cols-4 gap-2">
@@ -428,6 +454,9 @@ export default function Module3_Sequence() {
 
       {nomsSaisis.length > 0 && (
         <p role="alert" className="text-base text-red-700">Retirez de vos saisies ce prénom ou nom présent dans la fiche : {nomsSaisis.join(', ')}</p>
+      )}
+      {mode === 'ia' && (
+        <PreamorceCours contexte={contexteIA()} freins={form.freins} onPret={setPreamorce} onModifie={reinitialiser} />
       )}
       {mode === 'manuel' && (
         <>
@@ -494,6 +523,10 @@ export default function Module3_Sequence() {
                     </span>
                     <span className="block mt-2 text-gray-700">{x.description}</span>
                     <span className="block mt-2 text-sm text-gray-600">Matériel : {x.materiel}</span>
+                    {(() => {
+                      const a = ligneAncrage(x.ancrage, preamorce?.notions)
+                      return a && <span className="block mt-2 text-sm text-gray-800">Ancrage : {a.notion} ({a.categorie}) — {a.effet}</span>
+                    })()}
                   </label>
                 ))}
               </div>
