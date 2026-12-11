@@ -83,7 +83,8 @@ function blocPreamorce(c) {
   const lignes = c.notions.map((n) => {
     const k = c.comptages?.[n.id] ?? {}
     const nombres = CAT_LABELS.map(([cle, lib]) => `${lib} : ${k[cle] ?? 0}`).join(', ')
-    const note = k.note ? ` | note de l'enseignant : ${k.note}` : ''
+    const texteNote = c.notes?.[n.id] || k.note
+    const note = texteNote ? ` | note de l'enseignant : ${texteNote}` : ''
     return `- ${n.libelle} (clé : ${n.cle ? 'oui' : 'non'}) — ${nombres}${note}`
   })
   const mots = (c.mots_obstacles ?? []).join(', ')

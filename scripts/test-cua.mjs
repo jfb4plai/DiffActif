@@ -38,6 +38,13 @@ const msg2 = messageCua({
   freins: 'Peu de lien avec le métier',
 })
 for (const attendu of ['Noyau', 'confond : 9', 'Peu de lien avec le métier']) assert.ok(msg2.includes(attendu), attendu)
+const msg3 = messageCua({
+  titre: 't', objectif: 'o', criteres: 'c', au: [],
+  notions: [{ id: 'n1', libelle: 'Noyau', cle: true }],
+  comptages: { n1: { sait: 2, hesite: 3, confond: 9, ne_sait_pas: 6 } },
+  notes: { n1: 'Ils parlent de « boule »' },
+})
+assert.ok(msg3.includes("note de l'enseignant : Ils parlent de « boule »"), 'notes du comptage')
 assert.ok(/ancrage/i.test(systemCua('cua_propositions', '')))
 const juge = systemCua('cua_juger', '')
 assert.ok(juge && /conviendrait à une autre classe/.test(juge))
