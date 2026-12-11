@@ -3,6 +3,8 @@
  * Prompts et schémas de sortie utilisés par api/generate.js.
  */
 
+import { ANCRAGE, SCHEMAS_SINGULARITE, systemExtraire, systemPreamorce, systemJuger } from './_singularite.js'
+
 export const PILIERS = ['representation', 'action_expression', 'engagement']
 
 const objet = (properties) => ({
@@ -18,6 +20,7 @@ const PROPOSITION = objet({
   titre: texte('6 mots maximum'),
   description: texte('Ce que font l\'enseignant et les élèves, 2 à 3 phrases'),
   materiel: texte('Matériel nécessaire, pris dans le matériel déclaré'),
+  ancrage: ANCRAGE,
 })
 
 export const SCHEMAS_CUA = {
@@ -30,9 +33,17 @@ export const SCHEMAS_CUA = {
   cua_propositions: objet(Object.fromEntries(
     PILIERS.map((p) => [p, liste(PROPOSITION, 'Exactement 3 propositions')]),
   )),
+  ...SCHEMAS_SINGULARITE,
 }
 
-export const MAX_TOKENS_CUA = { cua_questions: 900, cua_propositions: 4000, creer_sequence: 3000 }
+export const MAX_TOKENS_CUA = {
+  cua_questions: 900,
+  cua_propositions: 5000,
+  creer_sequence: 3000,
+  cua_extraire: 1500,
+  cua_preamorce: 2000,
+  cua_juger: 1500,
+}
 
 const RESPECT = `Les aménagements universels (AU) valent pour toute la classe. L'activité est la même pour toute la classe, avec le même objectif et les mêmes critères de réussite ; seuls les chemins varient. N'écris aucune version par élève ou par profil. Ne désigne aucun élève et ne suppose aucun diagnostic.`
 
@@ -56,9 +67,27 @@ Tu proposes, pour chacun des 3 principes de la Conception Universelle de l'Appre
 Les 3 options d'un principe permettent d'atteindre les mêmes critères de réussite, visent le même niveau d'exigence et diffèrent réellement par leur démarche.
 Chaque option tient compte du niveau, de l'effectif, de l'organisation et du matériel déclarés. N'utilise aucun matériel non déclaré, hors papier et tableau si l'enseignant ne les exclut pas.
 N'invente rien sur la classe. Ce qui est répondu « Je ne sais pas » reste inconnu.
+Si la préamorce de la classe est fournie, chaque proposition porte un ancrage : elle cite une notion (notion_id), une catégorie dont le comptage est supérieur à zéro, et dit ce que ce comptage change dans la proposition (effet). Une proposition qui ne changerait pas si les comptages changeaient est à refuser.
 ${RESPECT}`
   }
+  if (action === 'cua_extraire') return systemExtraire(base)
+  if (action === 'cua_preamorce') return systemPreamorce(base)
+  if (action === 'cua_juger') return systemJuger(base)
   return null
+}
+
+const CAT_LABELS = [['sait', 'sait'], ['hesite', 'hésite'], ['confond', 'confond'], ['ne_sait_pas', 'ne sait pas']]
+
+/** Bloc « Préamorce de la classe » : comptages par notion, mots-obstacles, freins. */
+function blocPreamorce(c) {
+  const lignes = c.notions.map((n) => {
+    const k = c.comptages?.[n.id] ?? {}
+    const nombres = CAT_LABELS.map(([cle, lib]) => `${lib} : ${k[cle] ?? 0}`).join(', ')
+    const note = k.note ? ` | note de l'enseignant : ${k.note}` : ''
+    return `- ${n.libelle} (clé : ${n.cle ? 'oui' : 'non'}) — ${nombres}${note}`
+  })
+  const mots = (c.mots_obstacles ?? []).join(', ')
+  return `\nPréamorce de la classe :\n${lignes.join('\n')}\n\nMots-obstacles : ${mots || 'aucun'}\n\nFreins d'accrochage signalés : ${c.freins || 'aucun'}\n`
 }
 
 const bloc = (titre, lignes) => (lignes.length ? `\n${titre} :\n${lignes.join('\n')}\n` : `\n${titre} : aucun renseigné\n`)
@@ -76,5 +105,5 @@ Effectif et organisation : ${c.effectif}
 Matériel disponible : ${c.materiel}
 Description de la classe par l'enseignant : ${c.description}
 Profils signalés par l'enseignant : ${(c.profils ?? []).join(', ') || 'aucun'}
-${bloc('Aménagements universels (AU)', au)}${arbitrages.length ? bloc('Arbitrages de l\'enseignant sur des aménagements contradictoires', arbitrages) : ''}${reponses.length ? bloc('Réponses de l\'enseignant à tes questions', reponses) : ''}`
+${bloc('Aménagements universels (AU)', au)}${arbitrages.length ? bloc('Arbitrages de l\'enseignant sur des aménagements contradictoires', arbitrages) : ''}${reponses.length ? bloc('Réponses de l\'enseignant à tes questions', reponses) : ''}${c.notions ? blocPreamorce(c) : ''}`
 }

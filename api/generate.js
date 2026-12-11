@@ -387,6 +387,36 @@ Quelles informations te manquent avant de proposer des options ?`
 Propose les 3 options pour chacun des 3 principes.`
   }
 
+  if (action === 'cua_extraire') {
+    return `Niveau : ${context.niveau ?? 'non précisé'}
+Type d'enseignement : ${context.type_enseignement ?? 'non précisé'}
+Matière : ${context.matiere ?? 'non précisée'}
+Cours :
+"""
+${context.cours ?? ''}
+"""
+Extrais les notions, les mots-obstacles et l'écart de niveau.`
+  }
+
+  if (action === 'cua_preamorce') {
+    const notions = (context.notions ?? []).map((n) => `- ${n.id} : ${n.libelle} (clé : ${n.cle ? 'oui' : 'non'})`).join('\n')
+    return `Description de la classe par l'enseignant : ${context.description ?? ''}
+Profils signalés par l'enseignant : ${(context.profils ?? []).join(', ') || 'aucun'}
+Notions :
+${notions}
+Mots-obstacles : ${(context.mots_obstacles ?? []).join(', ') || 'aucun'}
+Freins d'accrochage signalés : ${context.freins || 'aucun'}
+Construis la préamorce.`
+  }
+
+  if (action === 'cua_juger') {
+    return `Lot réel (propositions construites sur les comptages de la classe) :
+${JSON.stringify(context.reel ?? {})}
+Lot miroir (propositions construites sur les comptages d'une autre classe) :
+${JSON.stringify(context.miroir ?? {})}
+Rends un verdict par proposition du lot réel, par id.`
+  }
+
   if (action === 'creer_sequence') {
     return `${messageCua(context)}
 Options CUA retenues par l'enseignant :

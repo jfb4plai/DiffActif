@@ -1,7 +1,7 @@
 /** Tests de la séquence CUA (sans appel IA) : node scripts/test-cua.mjs */
 import assert from 'node:assert/strict'
 import { assemblerSequence, avecCriteres, piliersComplets } from '../src/lib/cua.js'
-import { SCHEMAS_CUA, messageCua, systemCua } from '../api/_cua.js'
+import { SCHEMAS_CUA, MAX_TOKENS_CUA, messageCua, systemCua } from '../api/_cua.js'
 
 const propositions = { representation: ['Schéma commenté'], action_expression: ['Oral ou écrit'], engagement: ['Sujet au choix'] }
 
@@ -21,5 +21,32 @@ assert.ok(message.includes('Critères de réussite communs : c'))
 assert.ok(!message.includes('SECRET-AR'))
 assert.ok(!('ar' in SCHEMAS_CUA.cua_propositions.properties.engagement.items.properties))
 assert.ok(!/raisonnables/i.test(systemCua('cua_propositions', '')))
+
+// Singularité : ancrage obligatoire, nouvelles actions, message de préamorce.
+const itemsEng = SCHEMAS_CUA.cua_propositions.properties.engagement.items
+assert.ok(itemsEng.required.includes('ancrage'))
+assert.deepEqual(itemsEng.properties.ancrage.properties.categorie.enum, ['sait', 'hesite', 'confond', 'ne_sait_pas'])
+for (const a of ['cua_extraire', 'cua_preamorce', 'cua_juger']) {
+  assert.ok(SCHEMAS_CUA[a], a)
+  assert.ok(MAX_TOKENS_CUA[a] > 0, a)
+}
+assert.ok(MAX_TOKENS_CUA.cua_propositions >= 5000)
+const msg2 = messageCua({
+  titre: 't', objectif: 'o', criteres: 'c',
+  notions: [{ id: 'n1', libelle: 'Noyau', cle: true }],
+  comptages: { n1: { sait: 2, hesite: 3, confond: 9, ne_sait_pas: 6 } },
+  freins: 'Peu de lien avec le métier',
+})
+for (const attendu of ['Noyau', 'confond : 9', 'Peu de lien avec le métier']) assert.ok(msg2.includes(attendu), attendu)
+assert.ok(/ancrage/i.test(systemCua('cua_propositions', '')))
+const juge = systemCua('cua_juger', '')
+assert.ok(juge && /conviendrait à une autre classe/.test(juge))
+assert.ok(/\bid\b/.test(juge))
+for (const a of ['cua_extraire', 'cua_preamorce', 'cua_juger']) {
+  const s = systemCua(a, '')
+  assert.ok(s && !/raisonnables|\bAR\b/.test(s), a)
+}
+assert.deepEqual(Object.keys(SCHEMAS_CUA.cua_juger.properties), ['verdicts'])
+assert.deepEqual(SCHEMAS_CUA.cua_preamorce.properties.items.items.properties.mode_reponse.enum, ['oral', 'ardoise', 'dessin', 'designation'])
 
 console.log('test-cua : OK')
