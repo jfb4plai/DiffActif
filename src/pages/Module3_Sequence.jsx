@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -68,6 +68,9 @@ export default function Module3_Sequence() {
   const [propositions, setPropositions] = useState(null)
   // Données de la préamorce comptée (null tant que le verrou n'est pas satisfait). Le composant garde son état interne.
   const [preamorce, setPreamorce] = useState(null)
+  const [textesPre, setTextesPre] = useState([])   // saisies de la préamorce, pour le contrôle des noms
+  // Jeton de génération : toute modification ou nouveau lancement périme les générations en cours.
+  const jeton = useRef(0)
   const [choisis, setChoisis]           = useState([])
   const [generating, setGenerating] = useState(false)
   const [resultat, setResultat]     = useState('')
@@ -79,6 +82,8 @@ export default function Module3_Sequence() {
 
   // Toute modification en amont rend caducs les questions, propositions et séquence affichées.
   function reinitialiser() {
+    jeton.current += 1
+    setGenerating(false)
     setQuestions(null)
     setReponses([])
     setPropositions(null)
@@ -146,21 +151,25 @@ export default function Module3_Sequence() {
     return data.text
   }
 
+  // `travail(valide)` : `valide()` devient faux si une modification a périmé cette génération ; son résultat est alors ignoré.
   async function lancer(etape, travail) {
+    const mien = ++jeton.current
+    const valide = () => mien === jeton.current
     setGenerating(etape)
     setError('')
     try {
-      await travail()
+      await travail(valide)
     } catch (err) {
-      setError(err.message)
+      if (valide()) setError(err.message)
     }
-    setGenerating(false)
+    if (valide()) setGenerating(false)
   }
 
   // Lot ancré sur les comptages et contre-épreuvé ; en échec, aucun lot n'est affiché et l'état précédent est conservé.
-  async function chargerPropositions(context) {
+  async function chargerPropositions(context, valide) {
     if (!preamorce) throw new Error("La préamorce comptée est requise avant les propositions.")
     const r = await genererSingulier({ appeler, context, notions: preamorce.notions, comptages: preamorce.comptages })
+    if (!valide()) return
     if (r.statut !== 'ok') {
       setError(MESSAGE_ECHEC)
       return
@@ -171,20 +180,21 @@ export default function Module3_Sequence() {
 
   function demarrer() {
     reinitialiser()
-    lancer('questions', async () => {
+    lancer('questions', async (valide) => {
       const context = { ...contexteIA(), reponses: [] }
       const { questions: q } = JSON.parse(await appeler('cua_questions', context))
+      if (!valide()) return
       const liste = q.slice(0, 4)
       setQuestions(liste)
       setReponses(liste.map(() => ''))
-      if (!liste.length) await chargerPropositions(context)
+      if (!liste.length) await chargerPropositions(context, valide)
     })
   }
 
   function proposer() {
     setResultat('')
     setSaved(false)
-    lancer('propositions', () => chargerPropositions(contexteIA()))
+    lancer('propositions', valide => chargerPropositions(contexteIA(), valide))
   }
 
   const retenues = propositions ? Object.values(propositions).flat().filter(p => choisis.includes(p.id)) : []
@@ -193,10 +203,11 @@ export default function Module3_Sequence() {
     setResultat('')
     setTexteFinal('')
     setSaved(false)
-    lancer('sequence', async () => {
+    lancer('sequence', async (valide) => {
       const texte = await appeler('creer_sequence', contexteIA({
         choix: retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, materiel: p.materiel })),
       }))
+      if (!valide()) return
       const complet = avecCriteres(texte, form.criteres)
       setResultat(complet)
       setTexteFinal(complet)
@@ -263,7 +274,7 @@ export default function Module3_Sequence() {
   ].filter(Boolean)
   const nomsSaisis = nomsDans(
     [form.titre, form.objectif, form.tache, form.criteres, form.effectif, form.materiel, form.description, form.freins,
-      ...(mode === 'ia' ? Object.values(preamorce?.notes ?? {}) : []), ...reponses, ...Object.values(arbitrages), ...Object.values(manuel).flat()].join(' \n '),
+      ...(mode === 'ia' ? [...Object.values(preamorce?.notes ?? {}), ...textesPre] : []), ...reponses, ...Object.values(arbitrages), ...Object.values(manuel).flat()].join(' \n '),
     fiches.noms,
   )
   const arAVerifier = ar.length > 0 && !arVerifies
@@ -302,7 +313,11 @@ export default function Module3_Sequence() {
           ['manuel', 'Sans IA', 'Vous écrivez vos propositions, puis une banque d\'idées complète. Rien n\'est envoyé à un service d\'IA.']].map(([id, label, aide]) => (
           <label key={id} className="flex items-start gap-2 text-base text-gray-800 mb-2 cursor-pointer">
             <input type="radio" name="mode" className="w-5 h-5 mt-0.5" checked={mode === id}
-              onChange={() => { setMode(id); reinitialiser(); setPreamorce(null) }} />
+              onChange={() => {
+                if (mode === 'ia' && id !== mode && textesPre.some(t => t?.trim())
+                  && !window.confirm('Changer de parcours efface la préamorce en cours (cours, notions, comptages). Continuer ?')) return
+                setMode(id); reinitialiser(); setPreamorce(null); setTextesPre([])
+              }} />
             <span><strong>{label}</strong> : {aide}</span>
           </label>
         ))}
@@ -426,7 +441,7 @@ export default function Module3_Sequence() {
               <textarea id={CHAMP_FREINS.id} className="input resize-y text-base" rows={2}
                 value={form.freins} placeholder={CHAMP_FREINS.placeholder} aria-describedby={`${CHAMP_FREINS.id}-aide`}
                 onChange={e => update(CHAMP_FREINS.id, e.target.value)} />
-              <p id={`${CHAMP_FREINS.id}-aide`} className="text-sm text-gray-600 mt-1">{CHAMP_FREINS.aide}</p>
+              <p id={`${CHAMP_FREINS.id}-aide`} className="text-base text-gray-600 mt-1">{CHAMP_FREINS.aide}</p>
             </div>
           )}
 
@@ -456,7 +471,8 @@ export default function Module3_Sequence() {
         <p role="alert" className="text-base text-red-700">Retirez de vos saisies ce prénom ou nom présent dans la fiche : {nomsSaisis.join(', ')}</p>
       )}
       {mode === 'ia' && (
-        <PreamorceCours contexte={contexteIA()} freins={form.freins} onPret={setPreamorce} onModifie={reinitialiser} />
+        <PreamorceCours contexte={contexteIA()} freins={form.freins} onPret={setPreamorce} onModifie={reinitialiser}
+          onTextes={setTextesPre} noms={nomsSaisis} genere={generating} />
       )}
       {mode === 'manuel' && (
         <>
@@ -484,6 +500,7 @@ export default function Module3_Sequence() {
           {questions.map((q, i) => {
             const repondre = v => {
               setReponses(prev => prev.map((r, j) => (j === i ? v : r)))
+              jeton.current += 1; setGenerating(false)
               setPropositions(null); setChoisis([]); setResultat(''); setSaved(false)
             }
             return (
@@ -525,7 +542,7 @@ export default function Module3_Sequence() {
                     <span className="block mt-2 text-sm text-gray-600">Matériel : {x.materiel}</span>
                     {(() => {
                       const a = ligneAncrage(x.ancrage, preamorce?.notions)
-                      return a && <span className="block mt-2 text-sm text-gray-800">Ancrage : {a.notion} ({a.categorie}) — {a.effet}</span>
+                      return a && <span className="block mt-2 text-base text-gray-800">Ancrage : {a.notion} ({a.categorie}) — {a.effet}</span>
                     })()}
                   </label>
                 ))}

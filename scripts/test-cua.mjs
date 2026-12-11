@@ -58,4 +58,18 @@ for (const a of ['cua_extraire', 'cua_preamorce', 'cua_juger']) {
 assert.deepEqual(Object.keys(SCHEMAS_CUA.cua_juger.properties), ['verdicts'])
 assert.deepEqual(SCHEMAS_CUA.cua_preamorce.properties.items.items.properties.mode_reponse.enum, ['oral', 'ardoise', 'dessin', 'designation'])
 
+// generate.js importe _auth.js, qui crée un client Supabase : valeurs factices, aucun appel réseau.
+process.env.SUPABASE_URL ||= 'http://localhost:0'
+process.env.SUPABASE_ANON_KEY ||= 'test'
+const { buildUserMessage, messageErreurTroncature } = await import('../api/generate.js')
+const msgPre = buildUserMessage('cua_preamorce', {
+  niveau: 'S4', type_enseignement: 'qualifiant', matiere: 'Électricité', objectif: 'Câbler un circuit',
+  notions: [{ id: 'n1', libelle: 'Noyau', cle: true }], description: 'd',
+})
+for (const a of ['S4', 'qualifiant', 'Électricité', 'Câbler un circuit']) assert.ok(msgPre.includes(a), a)
+assert.ok(/Réduisez le nombre de choix/.test(messageErreurTroncature('creer_sequence')))
+for (const a of ['cua_extraire', 'cua_preamorce', 'cua_juger', 'cua_propositions']) {
+  assert.ok(!/Réduisez/.test(messageErreurTroncature(a)) && /incompl/.test(messageErreurTroncature(a)), a)
+}
+
 console.log('test-cua : OK')

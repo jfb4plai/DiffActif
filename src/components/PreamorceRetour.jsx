@@ -49,7 +49,7 @@ export default function PreamorceRetour({ notions, presents, onPresents, comptag
               placeholder="Ex : la confusion vient surtout du mot « sujet » pris au sens de thème"
               onChange={e => onNote(n.id, e.target.value)} />
             <p className="text-base text-gray-600 mt-1">
-              Votre observation. Pas de nom d'élève. Elle reste dans cette page et complète les chiffres.
+              Votre observation, envoyée à l'IA avec les chiffres pour orienter les propositions. Pas de nom d'élève, pas d'information médicale.
             </p>
           </fieldset>
         )

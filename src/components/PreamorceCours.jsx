@@ -27,7 +27,10 @@ function Champ({ id, label, aide, children }) {
   )
 }
 
-export default function PreamorceCours({ contexte = {}, freins = '', onPret, onModifie }) {
+const MODES = { oral: 'Oral', ardoise: 'Ardoise', dessin: 'Dessin', designation: 'Désignation' }
+
+// `bloque` : un prénom ou nom a été repéré dans les saisies (`noms`) ou une génération est en cours (`genere`).
+export default function PreamorceCours({ contexte = {}, freins = '', onPret, onModifie, onTextes, noms = [], genere = false }) {
   const [cours, setCours] = useState('')
   const [doutes, setDoutes] = useState(0)
   const [lecture, setLecture] = useState(false)
@@ -45,8 +48,17 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
   const [erreur, setErreur] = useState('')
 
   const cb = useRef({})
-  cb.current = { onPret, onModifie }
+  cb.current = { onPret, onModifie, onTextes }
   const modifie = () => cb.current.onModifie?.()
+
+  // Textes saisis ou édités ici : exposés à la page pour le contrôle des noms d'élèves.
+  useEffect(() => {
+    cb.current.onTextes?.([
+      cours, motsTexte, lienMetier, ...notions.map(n => n.libelle),
+      ...items.flatMap(it => [it.consigne_orale, it.mode_reponse, it.attendu, it.erreurs_typiques, it.version_visuelle]),
+    ])
+  }, [cours, motsTexte, lienMetier, notions, items])
+  const stop = noms.length > 0
 
   const motsObstacles = useMemo(() => enListe(motsTexte), [motsTexte])
   const nPresents = /^\d+$/.test(presents.trim()) ? Number(presents.trim()) : NaN
@@ -80,6 +92,8 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
   }
 
   const extraire = async () => {
+    const existant = items.length > 0 || Object.keys(comptages).length > 0 || Object.values(notes).some(Boolean)
+    if (existant && !window.confirm("Relancer l'extraction efface la préamorce, les comptages et les notes déjà saisis. Continuer ?")) return
     if (!cours.trim()) { setErreur("Le texte du cours est vide : collez-le ou déposez un fichier."); return }
     setErreur(''); setOccupe('extraire')
     try {
@@ -102,10 +116,11 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
     try {
       const r = await appeler('cua_preamorce', {
         notions, mots_obstacles: motsObstacles, profils: contexte.profils ?? [], freins, description: contexte.description ?? '',
+        niveau: contexte.niveau, type_enseignement: contexte.type_enseignement, matiere: contexte.matiere, objectif: contexte.objectif,
       })
       if (!Array.isArray(r.items) || r.items.length === 0) throw new Error('Aucun item reçu. Réessayez.')
       setItems(r.items.map(i => ({
-        notion_id: i.notion_id, consigne_orale: i.consigne_orale ?? '', mode_reponse: i.mode_reponse ?? '',
+        notion_id: i.notion_id, consigne_orale: i.consigne_orale ?? '', mode_reponse: MODES[i.mode_reponse] ?? i.mode_reponse ?? '',
         attendu: i.attendu ?? '', erreurs_typiques: enTexte(i.erreurs_typiques), version_visuelle: i.version_visuelle ?? '',
       })))
       setLienMetier(typeof r.item_lien_metier === 'string' ? r.item_lien_metier : (r.item_lien_metier ? JSON.stringify(r.item_lien_metier) : ''))
@@ -128,7 +143,12 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
   const nomNotion = (id) => notions.find(n => n.id === id)?.libelle ?? id
 
   return (
-    <div className="space-y-6">
+    <fieldset disabled={Boolean(genere)} className="space-y-6 border-0 p-0 m-0 min-w-0">
+      {stop && (
+        <p role="alert" className="text-base text-red-700 rounded-xl border border-red-300 px-3 py-2">
+          Retirez de vos saisies ce prénom ou nom avant d'envoyer quoi que ce soit à l'IA : {noms.join(', ')}
+        </p>
+      )}
       <div className="card space-y-4">
         <h2 className="font-semibold text-gray-800">1. Votre cours</h2>
         <Champ id="pre-fichier" label="Fichier du cours (PDF, Word ou image)"
@@ -147,7 +167,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
             placeholder="Ex : Le sujet du verbe commande l'accord. Dans « Les élèves chantent », le sujet est « les élèves »."
             onChange={e => { setCours(e.target.value); setDoutes(0); modifie() }} />
         </Champ>
-        <button type="button" className="btn-primary text-base min-h-[44px]" disabled={occupe !== '' || lecture} onClick={extraire}>
+        <button type="button" className="btn-primary text-base min-h-[44px]" disabled={stop || occupe !== '' || lecture} onClick={extraire}>
           {occupe === 'extraire' ? 'Extraction en cours…' : 'Extraire les notions'}
         </button>
       </div>
@@ -188,7 +208,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
               placeholder={'Ex : subordonnée\nantécédent'}
               onChange={e => { setMotsTexte(e.target.value); modifie() }} />
           </Champ>
-          <button type="button" className="btn-primary text-base min-h-[44px]" disabled={occupe !== '' || notions.some(n => !n.libelle.trim())} onClick={generer}>
+          <button type="button" className="btn-primary text-base min-h-[44px]" disabled={stop || occupe !== '' || notions.some(n => !n.libelle.trim())} onClick={generer}>
             {occupe === 'preamorce' ? 'Génération en cours…' : 'Générer la préamorce'}
           </button>
         </div>
@@ -203,7 +223,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
               <p className="text-base font-semibold text-gray-800">{nomNotion(it.notion_id)}</p>
               {[
                 ['consigne_orale', 'Consigne orale', 'Ex : Montre-moi sur ton ardoise le sujet de cette phrase.', 'Dite à voix haute, sans écrit. Adaptez au ton de votre classe.', 2],
-                ['mode_reponse', 'Mode de réponse', 'Ex : ardoise, pouce levé, désigner au tableau', "Comment l'élève répond sans écrire ni parler devant tous.", 1],
+                ['mode_reponse', 'Mode de réponse', 'Ex : ardoise, pouce levé, désigner au tableau', "Comment l'élève répond sans rédiger : à voix haute, sur ardoise, par un dessin ou en désignant.", 1],
                 ['attendu', 'Réponse attendue', 'Ex : « les élèves »', 'Sert à classer vite les réponses : sait, hésite, confond.', 1],
                 ['erreurs_typiques', 'Erreurs typiques', 'Ex : prend le dernier mot de la phrase', 'Aide à reconnaître « confond ». Une par ligne.', 2],
                 ['version_visuelle', 'Version visuelle', 'Ex : phrase écrite au tableau, sujet à entourer', 'Pour les élèves qui ne suivent pas à l\'oral.', 2],
@@ -248,7 +268,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
           Retour complet : les chiffres sont pris en compte.
         </p>
       )}
-    </div>
+    </fieldset>
   )
 }
 

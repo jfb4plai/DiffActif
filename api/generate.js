@@ -11,6 +11,13 @@
 import { requireUser } from './_auth.js'
 import { SCHEMAS_CUA, MAX_TOKENS_CUA, systemCua, messageCua } from './_cua.js'
 
+/** Message de troncature propre à l'action : seule la séquence se réduit par le nombre de choix ou de séances. */
+export function messageErreurTroncature(action) {
+  return action === 'creer_sequence'
+    ? "Réponse de l'IA incomplète (trop longue). Réduisez le nombre de choix ou de séances, puis réessayez."
+    : "La réponse de l'IA est incomplète. Réessayez."
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Méthode non autorisée' })
@@ -85,7 +92,7 @@ export default async function handler(req, res) {
     const text = data.content?.[0]?.text ?? ''
     // Une sortie CUA coupée serait incomplète (JSON illisible ou séquence tronquée).
     if (MAX_TOKENS_CUA[action] && data.stop_reason === 'max_tokens') {
-      return res.status(502).json({ error: "Réponse de l'IA incomplète (trop longue). Réduisez le nombre de choix ou de séances, puis réessayez." })
+      return res.status(502).json({ error: messageErreurTroncature(action) })
     }
     return res.status(200).json({ text })
 
@@ -354,7 +361,7 @@ ${antiClaudisation(niveauLabel, typeLabel)}`
 // Messages utilisateur par action
 // ──────────────────────────────────────────────────────────
 
-function buildUserMessage(action, context) {
+export function buildUserMessage(action, context) {
   if (action === 'adapter_activite') {
     const profils = (context.profils ?? []).join(', ') || 'non précisés'
     const auSection = context.au_texte
@@ -400,7 +407,11 @@ Extrais les notions, les mots-obstacles et l'écart de niveau.`
 
   if (action === 'cua_preamorce') {
     const notions = (context.notions ?? []).map((n) => `- ${n.id} : ${n.libelle} (clé : ${n.cle ? 'oui' : 'non'})`).join('\n')
-    return `Description de la classe par l'enseignant : ${context.description ?? ''}
+    return `Niveau : ${context.niveau ?? 'non précisé'}
+Type d'enseignement : ${context.type_enseignement ?? 'non précisé'}
+Matière : ${context.matiere ?? 'non précisée'}
+Objectif de la séquence : ${context.objectif ?? 'non précisé'}
+Description de la classe par l'enseignant : ${context.description ?? ''}
 Profils signalés par l'enseignant : ${(context.profils ?? []).join(', ') || 'aucun'}
 Notions :
 ${notions}
