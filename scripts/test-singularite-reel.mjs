@@ -1,6 +1,9 @@
 /**
- * Test réel : deux classes fictives doivent recevoir des propositions plus
+ * Test réel : on mesure si deux classes fictives reçoivent des propositions plus
  * différentes AVEC préamorce que SANS.
+ * Indicatif seulement : 1 échantillon non déterministe, mesure lexicale, marge
+ * mince et sans estimation du bruit. Un OK n'est pas une preuve ; la relecture
+ * humaine des titres reste le vrai contrôle.
  * node scripts/test-singularite-reel.mjs   (ou npm run test:singularite-reel)
  *
  * Consomme des tokens : 4 appels. Hors de tout test par défaut.
@@ -61,6 +64,7 @@ function divergence(a, b) {
   return 1 - inter / union
 }
 
+const CAVEAT = 'Indicatif : 1 échantillon non déterministe, mesure lexicale ; la relecture humaine des titres reste le vrai contrôle.'
 const lots = {}
 for (const [nom, c] of Object.entries(CLASSES)) {
   const sans = { titre: c.titre, objectif: c.objectif, criteres: c.criteres, nb_seances: c.nb_seances, effectif: c.effectif, materiel: c.materiel, description: c.description }
@@ -80,6 +84,8 @@ for (const nom of Object.keys(CLASSES)) {
 }
 console.log(`\ndivergence AVEC préamorce : ${divAvec.toFixed(3)}`)
 console.log(`divergence SANS préamorce : ${divSans.toFixed(3)}`)
+console.log(`marge (AVEC − SANS)       : ${(divAvec - divSans).toFixed(3)}`)
+console.log(CAVEAT)
 
 const echecs = []
 for (const nom of Object.keys(CLASSES)) {
@@ -96,5 +102,5 @@ for (const nom of Object.keys(CLASSES)) {
 }
 if (!(divAvec > divSans)) echecs.push(`divergenceAvec (${divAvec.toFixed(3)}) <= divergenceSans (${divSans.toFixed(3)})`)
 
-if (echecs.length) { console.log('\nÉCHEC :\n  ' + echecs.join('\n  ')); process.exit(1) }
-console.log('\nOK')
+if (echecs.length) { console.log('\nÉCHEC :\n  ' + echecs.join('\n  ') + `\n${CAVEAT}`); process.exit(1) }
+console.log(`\nOK — ${CAVEAT}`)
