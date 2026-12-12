@@ -10,6 +10,8 @@
 
 import { requireUser } from './_auth.js'
 import { SCHEMAS_CUA, MAX_TOKENS_CUA, systemCua, messageCua, parametresCua } from './_cua.js'
+import { LIMITE_CHAPITRE, niveauxAttendus } from '../src/lib/boucleSupport.js'
+import { LIBELLES_BLOOM } from '../src/lib/cua30.js'
 
 /** Message de troncature propre à l'action : seule la séquence se réduit par le nombre de choix ou de séances. */
 export function messageErreurTroncature(action) {
@@ -34,6 +36,10 @@ export default async function handler(req, res) {
   const { action, context } = req.body
   if (!action || !context) {
     return res.status(400).json({ error: 'action et context sont requis' })
+  }
+
+  if ((context.chapitre?.length ?? 0) > LIMITE_CHAPITRE) {
+    return res.status(400).json({ error: 'Chapitre trop long : découpez-le et générez une fiche par partie.' })
   }
 
   const systemPrompt = buildSystemPrompt(action, context)
@@ -372,7 +378,28 @@ ${antiClaudisation(niveauLabel, typeLabel)}`
 // Messages utilisateur par action
 // ──────────────────────────────────────────────────────────
 
+function messageSupport(action, c) {
+  const choix = (c.choix ?? []).map((x) => `- [${x.pilier}] ${x.titre} : ${x.description}${x.acces_ebs ? ` | accès : ${x.acces_ebs}` : ''}`)
+  const niveaux = action === 'verification_acquis'
+    ? `\nNiveaux de Bloom à vérifier, une partie chacun : ${niveauxAttendus(c.bloom).map((n) => LIBELLES_BLOOM[n]).join(', ')}` : ''
+  const retour = c.retour
+    ? `\nVersion précédente à corriger (JSON) :\n${JSON.stringify(c.retour.precedent)}\nDéfauts à corriger sans rien changer d'autre :\n${c.retour.motifs.map((m) => `- ${m}`).join('\n')}\n` : ''
+  return `Matière : ${c.matiere ?? 'non précisée'}
+Objectif : ${c.objectif ?? 'non précisé'}
+Critères de réussite : ${c.criteres ?? 'non précisés'}
+Aménagements universels : ${(c.au ?? []).join(' ; ') || 'aucun renseigné'}
+Choix retenus par l'enseignant :
+${choix.join('\n') || 'aucun'}${niveaux}
+Chapitre :
+"""
+${c.chapitre ?? ''}
+"""
+${retour}`
+}
+
 export function buildUserMessage(action, context) {
+  if (action === 'support_eleve' || action === 'verification_acquis') return messageSupport(action, context)
+
   if (action === 'adapter_activite') {
     const profils = (context.profils ?? []).join(', ') || 'non précisés'
     const auSection = context.au_texte

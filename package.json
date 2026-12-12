@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "test:au": "node scripts/test-au-layout.mjs",
     "test:support": "node scripts/test-support.mjs",
+    "test:boucle-support": "node scripts/test-boucle-support.mjs",
     "test:sequence": "node scripts/test-sequence.mjs",
     "test:singularite": "node scripts/test-singularite.mjs",
     "test:extraction": "node scripts/test-extraction-reelle.mjs",

@@ -139,15 +139,21 @@ Limite à afficher à l'enseignant : Word fixe la pagination finale. L'estimatio
 
 Règles du prompt : n'ajouter aucun fait absent du chapitre ; phrases courtes ; mots-clés en gras ; reprendre les choix d'expression retenus dans la séquence sous forme de cases « je choisis » ; les critères de réussite figurent sur la fiche.
 
-- [ ] Tests avec `appeler` simulé :
+- [x] Tests avec `appeler` simulé :
   - `niveauxAttendus('comprendre')` vaut `['memoriser', 'comprendre']`.
   - Une partie au-dessus du niveau visé, ou un niveau manquant, déclenche une seule régénération.
   - Une erreur de fait signalée apparaît dans `alertes` et le texte n'est pas modifié.
   - Vérificateur en échec : `faitsVerifies === false`, la fiche est rendue avec un avertissement.
   - Chapitre de plus de 30 000 caractères : refus avec un message qui demande de le découper, aucun appel.
-- [ ] Le test échoue, écrire le code, le test passe.
-- [ ] Un essai réel en local avec la clé, sur le chapitre fictif ; noter la durée.
-- [ ] Commit.
+- [x] Le test échoue, écrire le code, le test passe.
+- [x] Un essai réel en local avec la clé, sur le chapitre fictif ; noter la durée.
+- [x] Commit.
+
+**Résultat du 2026-12-12** : deux essais réels sur un cours fictif, environ 20 s chacun (fiche, vérification, contrôle des faits), sans reprise ni coupure ; chaque activité sur une page dans Word.
+
+Premier essai : réponses écrites dans les intitulés de tableau, note pour l'enseignant sur la fiche, énigmes annoncées mais absentes. Consignes à l'IA renforcées (fiche autonome, adressée à l'élève, sans réponse dans les intitulés) ; ces trois défauts ne sont plus là au second essai.
+
+Restent à la relecture de l'enseignant, non contrôlables par le code : consigne mal accordée à son tableau (« avec les mots de la banque » alors que ces mots sont les intitulés de lignes), indice dans un intitulé (« E. coli (bactérie) »). La tâche 4 doit donc rendre la fiche modifiable avant export.
 
 ### Task 4 : enchaîner séquence puis supports
 
