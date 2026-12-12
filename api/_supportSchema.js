@@ -50,3 +50,13 @@ export const SCHEMA_VERIFICATION = objet({
     remediation: texte('Piste si l\'élève se trompe, pour l\'enseignant'),
   }), 'Du niveau le plus simple au niveau visé'),
 })
+
+export const SCHEMA_RELECTURE_SUPPORT = objet({
+  erreurs: liste(objet({
+    id: texte('Identifiant de la proposition, recopié tel quel'),
+    phrase: texte('Le passage en cause, cité tel quel'),
+    correction: texte('Ce qui est exact, en une phrase'),
+    gravite: { type: 'string', enum: ['fausse', 'a_nuancer'] },
+    retenue: { type: 'boolean', description: "Décidé en dernier : false si, après examen, la phrase est exacte au niveau des élèves et il n'y a rien à changer" },
+  }), 'Uniquement ce que l\'enseignant doit corriger ou vérifier ; liste vide si rien'),
+})

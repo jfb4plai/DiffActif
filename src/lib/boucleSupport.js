@@ -80,19 +80,20 @@ async function produire(appeler, action, context, lire, controler) {
 }
 
 /** Erreurs de fait, ou null si la vérification n'a pas abouti (la fiche n'est jamais perdue). */
-async function verifierFaits(appeler, fiche, verification, objectif) {
+async function verifierFaits(appeler, fiche, verification, { objectif, niveau, type_enseignement, matiere }) {
   const lot = {
     fiche: fiche.activites.map((a, i) => ({ id: `activite-${i + 1}`, ...a })),
     verification: (verification?.parties ?? []).map((p, i) => ({ id: `partie-${i + 1}`, ...p })),
   }
   let erreurs
   try {
-    erreurs = lireJson(await appeler('cua_verifier', { lot, objectif }))?.erreurs
+    erreurs = lireJson(await appeler('support_verifier', { lot, objectif, niveau, type_enseignement, matiere }))?.erreurs
   } catch {
     return null
   }
   if (!Array.isArray(erreurs)) return null
-  return erreurs.map((e) => {
+  // Le relecteur écarte lui-même un doute qu'il lève ; une erreur dite « fausse » est toujours montrée.
+  return erreurs.filter((e) => e?.retenue !== false || e?.gravite === 'fausse').map((e) => {
     const [, type, n] = /^(activite|partie)-(\d+)$/.exec(e?.id) ?? []
     const ou = type ? `, ${type === 'activite' ? 'Activité' : 'Vérification partie'} ${n}` : ''
     return `${e?.gravite === 'a_nuancer' ? 'À vérifier' : 'Erreur signalée'}${ou} : « ${e?.phrase} » : ${e?.correction}`
@@ -116,7 +117,7 @@ export async function genererSupports({ appeler, context }) {
   ])
   if (!fiche) throw new Error("La fiche n'a pas pu être générée. Réessayez, ou découpez le chapitre.")
 
-  const faits = await verifierFaits(appeler, fiche.resultat, verification?.resultat, context.objectif)
+  const faits = await verifierFaits(appeler, fiche.resultat, verification?.resultat, context)
   const alertes = [...fiche.motifs, ...(verification?.motifs ?? [])]
   if (!verification) alertes.push("La vérification des acquis n'a pas pu être générée : relancez-la avant de distribuer la fiche.")
   if (!bloom) alertes.push("Niveau visé non reconnu dans l'objectif : la vérification s'arrête à « Comprendre ».")

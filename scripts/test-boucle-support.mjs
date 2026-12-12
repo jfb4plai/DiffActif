@@ -51,7 +51,7 @@ console.log('niveaux : OK')
 
 // Tout juste : un appel par action, aucune alerte.
 {
-  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], cua_verifier: [SANS] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], support_verifier: [SANS] })
   assert.deepEqual(r.alertes, [])
   assert.equal(r.faitsVerifies, true)
   assert.equal(r.f.vus.length, 3)
@@ -61,14 +61,14 @@ console.log('nominal : OK')
 
 // Niveau manquant ou au-dessus du niveau visé : une seule régénération, avec le motif.
 for (const mauvaise of [verif('memoriser'), verif('memoriser', 'comprendre', 'analyser')]) {
-  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [JSON.stringify(mauvaise), OK], cua_verifier: [SANS] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [JSON.stringify(mauvaise), OK], support_verifier: [SANS] })
   assert.equal(r.f.nb('verification_acquis'), 2)
   assert.ok(r.f.vus.filter(([a]) => a === 'verification_acquis')[1][1].retour.motifs.length)
   assert.deepEqual(r.alertes, [])
 }
 {
   const bas = JSON.stringify(verif('memoriser'))
-  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [bas, bas], cua_verifier: [SANS] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [bas, bas], support_verifier: [SANS] })
   assert.equal(r.f.nb('verification_acquis'), 2)
   assert.match(r.alertes.join(), /Comprendre/)
 }
@@ -77,7 +77,7 @@ console.log('bloom : OK')
 // Critère de réussite absent de la fiche : une reprise, puis alerte.
 {
   const sans = JSON.stringify(fiche('La tige porte les feuilles.'))
-  const r = await jouer({ support_eleve: [sans, sans], verification_acquis: [OK], cua_verifier: [SANS] })
+  const r = await jouer({ support_eleve: [sans, sans], verification_acquis: [OK], support_verifier: [SANS] })
   assert.equal(r.f.nb('support_eleve'), 2)
   assert.match(r.alertes.join(), /critère de réussite/i)
 }
@@ -86,13 +86,26 @@ console.log('criteres : OK')
 // Erreur de fait : montrée, texte inchangé.
 {
   const faute = JSON.stringify({ erreurs: [{ id: 'activite-1', phrase: 'La racine boit', correction: 'Elle absorbe.', gravite: 'fausse' }] })
-  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], cua_verifier: [faute] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], support_verifier: [faute] })
   assert.match(r.alertes.join(), /Activité 1.*Elle absorbe/)
   assert.deepEqual(r.fiche, fiche())
 }
+// Entrée écartée par le relecteur lui-même : pas d'alerte.
+{
+  const rien = JSON.stringify({ erreurs: [{ id: 'activite-1', phrase: 'Exact', correction: 'Rien à changer.', gravite: 'a_nuancer', retenue: false }] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], support_verifier: [rien] })
+  assert.doesNotMatch(r.alertes.join(), /Rien à changer/)
+  assert.equal(r.faitsVerifies, true)
+}
+// Une erreur dite « fausse » reste montrée même si elle est marquée non retenue.
+{
+  const faux = JSON.stringify({ erreurs: [{ id: 'activite-1', phrase: 'La racine boit', correction: 'Elle absorbe.', gravite: 'fausse', retenue: false }] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], support_verifier: [faux] })
+  assert.match(r.alertes.join(), /Elle absorbe/)
+}
 // Vérificateur en échec (coupure ou panne) : la fiche est rendue avec un avertissement.
 for (const panne of [coupee(), new Error('réseau')]) {
-  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], cua_verifier: [panne] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [OK], support_verifier: [panne] })
   assert.equal(r.faitsVerifies, false)
   assert.match(r.alertes.join(), /relisez/i)
   assert.ok(r.fiche)
@@ -101,10 +114,10 @@ console.log('faits : OK')
 
 // Vérification impossible deux fois : la fiche reste ; fiche impossible deux fois : erreur claire.
 {
-  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [coupee(), 'pas du json'], cua_verifier: [SANS] })
+  const r = await jouer({ support_eleve: [JUSTE], verification_acquis: [coupee(), 'pas du json'], support_verifier: [SANS] })
   assert.equal(r.verification, null)
   assert.match(r.alertes.join(), /vérification des acquis/i)
-  await assert.rejects(jouer({ support_eleve: [coupee(), coupee()], verification_acquis: [OK], cua_verifier: [] }), /Réessayez/)
+  await assert.rejects(jouer({ support_eleve: [coupee(), coupee()], verification_acquis: [OK], support_verifier: [] }), /Réessayez/)
 }
 console.log('echecs : OK')
 

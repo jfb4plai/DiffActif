@@ -4,7 +4,7 @@
  */
 
 import { CODES_CUA30, NIVEAUX_BLOOM, blocReferentielCua30, niveauDepuisObjectif } from '../src/lib/cua30.js'
-import { SCHEMA_SUPPORT, SCHEMA_VERIFICATION } from './_supportSchema.js'
+import { SCHEMA_SUPPORT, SCHEMA_VERIFICATION, SCHEMA_RELECTURE_SUPPORT } from './_supportSchema.js'
 import { ANCRAGE, SCHEMAS_SINGULARITE, systemExtraire, systemPreamorce, systemJuger, systemRelire, systemVerifier } from './_singularite.js'
 
 export const PILIERS = ['representation', 'action_expression', 'engagement']
@@ -58,6 +58,7 @@ export const SCHEMAS_CUA = {
   ...SCHEMAS_SINGULARITE,
   support_eleve: SCHEMA_SUPPORT,
   verification_acquis: SCHEMA_VERIFICATION,
+  support_verifier: SCHEMA_RELECTURE_SUPPORT,
 }
 
 /**
@@ -85,6 +86,7 @@ export const MAX_TOKENS_CUA = {
   cua_verifier: 8000,
   support_eleve: 12000,
   verification_acquis: 10000,
+  support_verifier: 8000,
   // Adaptation des supports (module Adapter) : mêmes réglages ; à 2000 et 800 jetons, Haiku coupait la réponse.
   appliquer_au: 8000,
   adapter_activite: 8000,
@@ -173,6 +175,21 @@ ${RESPECT}`
   if (action === 'cua_juger') return systemJuger(base)
   if (action === 'cua_relire') return systemRelire(base)
   if (action === 'cua_verifier') return systemVerifier(base)
+  if (action === 'support_verifier') {
+    return `${base}
+
+Tu es spécialiste de la discipline du cours. Tu relis une fiche élève et sa vérification des acquis. Tu vérifies uniquement l'exactitude des faits et la possibilité de répondre : rien sur la pédagogie ou le style.
+Relis chaque phrase de chaque champ, une par une : titres, consignes, textes, puces, banques, tableaux, questions, réponses attendues, pistes.
+Toute phrase donnée à lire à l'élève est affirmée comme vraie, même dans une liste. Seuls les choix d'une question à choix et les énoncés que la consigne demande explicitement de juger peuvent être faux.
+Liste TOUTES les affirmations fausses :
+- fausse : un élève apprendrait quelque chose de faux, une réponse attendue est inexacte, ou une question a plusieurs réponses justes ou aucune (tableau et catégories compris).
+Puis, avec retenue :
+- a_nuancer : un doute réel sur un fait, ou une simplification qui induirait en erreur à ce niveau. Dis alors qu'il est à vérifier.
+Pour a_nuancer, ne signale pas : une simplification habituelle à ce niveau, une liste d'exemples non exhaustive, une exception rare que le cours de ce niveau n'enseigne pas.
+Ne signale jamais une phrase exacte.
+Un même fait ne donne qu'une entrée, même s'il revient à plusieurs endroits : cite le premier et nomme les autres dans la correction. Deux faits différents donnent deux entrées.
+retenue : false seulement si, à la réflexion, la phrase est exacte.`
+  }
   return null
 }
 

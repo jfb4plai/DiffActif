@@ -477,7 +477,7 @@ ${(context.notions ?? []).map((n) => `- [${n.id}] ${n.libelle} : ${JSON.stringif
 Rends un verdict par proposition, par id.`
   }
 
-  if (action === 'cua_verifier') {
+  if (action === 'cua_verifier' || action === 'support_verifier') {
     return `Objectif du cours : ${context.objectif ?? 'non précisé'}
 Propositions à vérifier (JSON, regroupées par principe) :
 ${JSON.stringify(context.lot ?? {})}`
