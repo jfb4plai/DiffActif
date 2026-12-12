@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { PROFILS, NIVEAUX, TYPES_ENSEIGNEMENT } from '../lib/constants'
@@ -140,7 +139,6 @@ function validateAuRules(text, original = '', edite = false) {
 
 export default function Module2_Adapter() {
   const { user, profile } = useAuth()
-  const navigate = useNavigate()
 
   // Formulaire
   const [activite, setActivite]   = useState('')
@@ -1053,12 +1051,6 @@ export default function Module2_Adapter() {
           )}
 
           <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">
-            <button
-              onClick={() => navigate('/sequence', { state: { activite: auTexte || activite, objectif, matiere, niveau, typeEns, profils: profilsChoisis } })}
-              className="btn-secondary text-sm w-full"
-            >
-              Créer une séquence CUA à partir de cette activité
-            </button>
 
           <div className="flex items-center justify-between">
             <p className="text-xs text-gray-400">

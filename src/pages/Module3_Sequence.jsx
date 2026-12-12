@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { PROFILS, NIVEAUX, TYPES_ENSEIGNEMENT, PRINCIPES_CUA } from '../lib/constants'
@@ -15,6 +15,7 @@ import { contradictions, nomsDans, normaliser } from '../lib/ficheAmenag'
 import { genererSingulier } from '../lib/boucleSingularite'
 import { genererSequence } from '../lib/boucleSequence'
 import { LIBELLES_BLOOM, repereCua30 } from '../lib/cua30'
+import { niveauVise } from '../lib/supportEdition'
 import { champsPreamorce, ligneAncrage, MESSAGE_ECHEC, MESSAGE_ECHEC_TECHNIQUE } from '../lib/preamorceContexte'
 
 const NOMS_PILIERS = Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, p.label]))
@@ -39,19 +40,17 @@ const VIDE = { representation: [], action_expression: [], engagement: [] }
 
 export default function Module3_Sequence() {
   const { user, profile } = useAuth()
-  const location = useLocation()
-  const fromModule2 = location.state ?? {}
+  const navigate = useNavigate()
 
   const [form, setForm] = useState({
-    titre:            fromModule2.objectif ? `Séquence — ${fromModule2.objectif.slice(0, 50)}` : '',
-    matiere:          fromModule2.matiere ?? profile?.matiere ?? '',
-    niveau:           fromModule2.niveau ?? profile?.niveau_enseignement ?? '',
-    type_enseignement: fromModule2.typeEns ?? profile?.type_enseignement ?? '',
-    objectif:         fromModule2.objectif ?? '',
+    titre:            '',
+    matiere:          profile?.matiere ?? '',
+    niveau:           profile?.niveau_enseignement ?? '',
+    type_enseignement: profile?.type_enseignement ?? '',
+    objectif:         '',
     nb_seances:       '4',
     duree_seance:     '50',
-    profils:          fromModule2.profils ?? [],
-    activite_source:  fromModule2.activite ?? '',
+    profils:          [],
     effectif:         '',
     materiel:         '',
     description:      '',
@@ -83,6 +82,8 @@ export default function Module3_Sequence() {
   const [error, setError]           = useState('')
   const [saved, setSaved]           = useState(false)
   const [saving, setSaving]         = useState(false)
+  // Séquence telle qu'enregistrée : point de départ de la page Supports.
+  const [enregistree, setEnregistree] = useState(null)
   const [exporting, setExporting]   = useState(false)
 
   // Toute modification en amont rend caducs les questions, propositions et séquence affichées.
@@ -248,10 +249,18 @@ export default function Module3_Sequence() {
     setExporting(false)
   }
 
+  // Ce dont la page Supports a besoin. Les aménagements raisonnables n'y figurent pas.
+  function contexteSupports() {
+    const choix = mode === 'ia'
+      ? retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, acces_ebs: p.acces_ebs, bloom: p.bloom }))
+      : Object.entries(manuel).flatMap(([pilier, l]) => l.map(t => ({ pilier: NOMS_PILIERS[pilier], titre: t, description: '' })))
+    return { chapitre: preamorce?.cours ?? '', criteres: lignes(form.criteres).join('\n'), choix, bloom: niveauVise(form.objectif, choix), au }
+  }
+
   async function sauvegarder() {
     setSaving(true)
     setError('')
-    const { error: erreur } = await supabase.from('diff_sequences').insert({
+    const ligne = {
       user_id:           user.id,
       titre:             form.titre,
       matiere:           form.matiere,
@@ -262,9 +271,17 @@ export default function Module3_Sequence() {
       profils_cibles:    form.profils,
       sequence_ia:       mode === 'ia' ? resultat : null,
       texte_final:       texteFinal,
-    })
+    }
+    const contexte = contexteSupports()
+    const inserer = (l) => supabase.from('diff_sequences').insert(l).select('id').single()
+    let { data, error: erreur } = await inserer({ ...ligne, contexte })
+    // Base sans la colonne contexte : la séquence est quand même enregistrée.
+    if (['PGRST204', '42703'].includes(erreur?.code)) ({ data, error: erreur } = await inserer(ligne))
     if (erreur) setError(`Enregistrement impossible : ${erreur.message}`)
-    else setSaved(true)
+    else {
+      setSaved(true)
+      setEnregistree({ ...ligne, id: data.id, contexte })
+    }
     setSaving(false)
   }
 
@@ -329,13 +346,6 @@ export default function Module3_Sequence() {
           </label>
         ))}
       </fieldset>
-
-      {/* Bandeau contexte Module2 */}
-      {fromModule2.activite && (
-        <div className="rounded-xl bg-jfb-beige border border-jfb-bordure px-4 py-3 text-xs text-jfb-noir">
-          Formulaire pré-rempli depuis l'activité adaptée — vérifiez et ajustez avant de générer.
-        </div>
-      )}
 
       {/* Rappel CUA */}
       <div className="grid grid-cols-3 gap-3">
@@ -646,6 +656,13 @@ export default function Module3_Sequence() {
               onChange={e => { setTexteFinal(e.target.value); setSaved(false) }}
             />
           </div>
+
+          {saved && enregistree && (
+            <button type="button" className="btn-accent w-full py-3 text-base font-semibold mt-4"
+              onClick={() => navigate('/supports', { state: { sequence: enregistree, noms: fiches.noms } })}>
+              Préparer les supports de cette séquence
+            </button>
+          )}
 
           <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
             <div className="flex gap-2">

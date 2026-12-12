@@ -71,12 +71,12 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
   useEffect(() => {
     if (preamorce && notions.length > 0 && verrou.ok) {
       cb.current.onPret?.({
-        notions, motsObstacles,
+        cours, notions, motsObstacles,
         comptages: Object.fromEntries(notions.map(n => [n.id, { ...ZERO(), ...comptages[n.id] }])),
         presents: nPresents, notes,
       })
     } else cb.current.onPret?.(null)
-  }, [preamorce, notions, motsObstacles, comptages, nPresents, notes, verrou])
+  }, [preamorce, cours, notions, motsObstacles, comptages, nPresents, notes, verrou])
 
   const lireFichier = async (e) => {
     const f = e.target.files?.[0]
@@ -152,7 +152,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
       <div className="card space-y-4">
         <h2 className="font-semibold text-gray-800">1. Votre cours</h2>
         <Champ id="pre-fichier" label="Fichier du cours (PDF, Word ou image)"
-          aide="Les PDF et images passent par un service de lecture de texte ; le texte n'est envoyé à l'IA pour extraire les notions que lorsque vous cliquez sur le bouton. Les fichiers Word sont lus dans votre navigateur. Rien n'est conservé.">
+          aide="Les PDF et images passent par un service de lecture de texte ; le texte n'est envoyé à l'IA pour extraire les notions que lorsque vous cliquez sur le bouton. Les fichiers Word sont lus dans votre navigateur. Le fichier n'est pas conservé ; le texte du cours est enregistré avec la séquence seulement si vous la sauvegardez.">
           <input id="pre-fichier" type="file" disabled={lecture} className="text-base"
             accept=".pdf,.docx,.jpg,.jpeg,.png,.webp" onChange={lireFichier} />
         </Champ>

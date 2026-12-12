@@ -266,10 +266,10 @@ function pageFooter() {
         alignment: AlignmentType.CENTER,
         spacing: { line: 240 },
         children: [
-          new TextRun({ text: 'Page ', size: 18, color: GRAY_TEXT }),
-          new TextRun({ children: [PageNumber.CURRENT], size: 18, color: GRAY_TEXT }),
-          new TextRun({ text: ' / ', size: 18, color: GRAY_TEXT }),
-          new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, color: GRAY_TEXT }),
+          new TextRun({ text: 'Page ', size: 28, color: GRAY_TEXT }),
+          new TextRun({ children: [PageNumber.CURRENT], size: 28, color: GRAY_TEXT }),
+          new TextRun({ text: ' / ', size: 28, color: GRAY_TEXT }),
+          new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 28, color: GRAY_TEXT }),
         ],
       })],
     }),
@@ -349,7 +349,7 @@ export async function exportUniverselDocx({ auTexte, matiere, niveau, typeEnseig
   const auParagraphs = parseAuText(auTexte, mergedPictoMap, withVerbPictos)
 
   const doc = new Document({
-    styles: { default: { document: { run: { font: 'Arial', size: 24 } } } },
+    styles: { default: { document: { run: { font: 'Arial', size: 28 }, paragraph: { spacing: { line: 360, lineRule: 'auto' } } } } },
     sections: [{
       properties: {
         page: {
@@ -360,8 +360,8 @@ export async function exportUniverselDocx({ auTexte, matiere, niveau, typeEnseig
         default: new Header({
           children: [new Paragraph({
             children: [
-              new TextRun({ text: 'DiffActif — PLAI', bold: true, color: BRAND_TEAL, size: 18 }),
-              new TextRun({ text: `  |  Document AU universel  |  ${date}`, color: GRAY_TEXT, size: 18 }),
+              new TextRun({ text: 'DiffActif — PLAI', bold: true, color: BRAND_TEAL, size: 28 }),
+              new TextRun({ text: `  |  Document AU universel  |  ${date}`, color: GRAY_TEXT, size: 28 }),
             ],
             border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: BRAND_TEAL } },
           })],
@@ -381,17 +381,8 @@ export async function exportUniverselDocx({ auTexte, matiere, niveau, typeEnseig
 
         spacer(),
 
-        new Paragraph({
-          children: [new TextRun({
-            text: [
-              'Aménagements Universels (CUA) — Sources RISS : Rusconi (2025) W4414205903 · Alvarez (2024) W4402615917',
-              hasPictos ? `  |  ${ARASAAC_ATTRIBUTION}` : '',
-            ].join(''),
-            size: 16, color: GRAY_TEXT, italics: true,
-          })],
-          border: { top: { style: BorderStyle.SINGLE, size: 2, color: 'E5E7EB' } },
-          spacing: { before: 400 },
-        }),
+        // Seule mention de fin : l'attribution exigée par la licence des pictogrammes.
+        ...(hasPictos ? [new Paragraph({ children: [new TextRun({ text: ARASAAC_ATTRIBUTION, size: 28 })], spacing: { before: 400 } })] : []),
       ],
     }],
   })
@@ -613,7 +604,7 @@ function buildPictoAnswerTable(mots, answerItems, pictoMap) {
               const b64 = pictoMap[mot]
               return b64
                 ? [new ImageRun({ data: b64, transformation: { width: 110, height: 110 }, type: 'png' })]
-                : [new TextRun({ text: `[${mot}]`, italics: true, color: '374151', size: 22 })]
+                : [new TextRun({ text: `[${mot}]`, color: '374151', size: 28 })]
             })(),
             alignment: AlignmentType.CENTER,
             spacing: { after: 60, line: 240, lineRule: 'atLeast' },
@@ -683,14 +674,14 @@ function renderTitle(text, pictoMap = {}, withVerbPictos = false) {
       const verbKey = `verb:${verbText.toLowerCase()}`
       if (withVerbPictos && pictoMap[verbKey]) {
         children.push(new ImageRun({ data: pictoMap[verbKey], transformation: { width: 26, height: 26 }, type: 'png' }))
-        children.push(new TextRun({ text: ' ', size: 24 }))
+        children.push(new TextRun({ text: ' ', size: 28 }))
       }
-      children.push(new TextRun({ text: verbText, bold: true, size: 24, color: 'f97316' })) // orange accent
+      children.push(new TextRun({ text: verbText, bold: true, size: 28, color: 'f97316' })) // orange accent
     } else if (tok) {
-      children.push(new TextRun({ text: tok, bold: true, size: 24, color: BRAND_TEAL }))
+      children.push(new TextRun({ text: tok, bold: true, size: 28, color: BRAND_TEAL }))
     }
   }
-  return children.length > 0 ? children : [new TextRun({ text: cleanText, bold: true, size: 24, color: BRAND_TEAL })]
+  return children.length > 0 ? children : [new TextRun({ text: cleanText, bold: true, size: 28, color: BRAND_TEAL })]
 }
 
 // Convertit un segment de texte (avec **bold** et [picto: mot]) en TextRun/ImageRun
@@ -701,7 +692,7 @@ function renderInline(segment, pictoMap = {}) {
       const mot = tok.match(/\[picto:\s*([^\]]+)\]/i)?.[1]?.trim().toLowerCase()
       const b64 = pictoMap[mot]
       if (b64) return [new ImageRun({ data: b64, transformation: { width: 80, height: 80 }, type: 'png' })]
-      return [new TextRun({ text: `[${mot ?? '?'}]`, italics: true, color: '374151', size: 22 })]
+      return [new TextRun({ text: `[${mot ?? '?'}]`, color: '374151', size: 28 })]
     }
     if (tok.startsWith('**') && tok.endsWith('**')) {
       return [new TextRun({ text: tok.slice(2, -2), bold: true })]
@@ -798,7 +789,7 @@ function parseAuText(text, pictoMap = {}, withVerbPictos = false, consigneQrMap 
             return b64
               ? [new ImageRun({ data: b64, transformation: { width: 80, height: 80 }, type: 'png' }),
                  new TextRun({ text: '  ' })]
-              : [new TextRun({ text: `[${mot}]  `, italics: true, color: '374151', size: 22 })]
+              : [new TextRun({ text: `[${mot}]  `, color: '374151', size: 28 })]
           }),
           spacing: { after: 100 },
           keepNext: true,
@@ -820,7 +811,7 @@ function parseAuText(text, pictoMap = {}, withVerbPictos = false, consigneQrMap 
           ...(consigneQr ? [
             new TextRun({ text: '   ' }),
             new ImageRun({ data: consigneQr, transformation: { width: 60, height: 60 }, type: 'png' }),
-            new TextRun({ text: ' écouter', size: 16, color: GRAY_TEXT, italics: true }),
+            new TextRun({ text: ' écouter', size: 28, color: GRAY_TEXT }),
           ] : []),
         ],
         spacing: { before: 200, after: 60 },

@@ -4,9 +4,10 @@ import LogoPlai from './LogoPlai'
 
 const NAV_ITEMS = [
   { to: '/dashboard',    icon: '🏠', label: 'Tableau de bord' },
-  { to: '/adapter',      icon: '✨', label: 'Adapter',    badge: 'IA' },
+  { to: '/sequence',     icon: '📋', label: '1. Séquence CUA' },
+  { to: '/supports',     icon: '📄', label: '2. Supports' },
+  { to: '/adapter',      icon: '✨', label: '3. Adapter par profil', badge: 'IA' },
   { to: '/profils',      icon: '👥', label: 'Profils classe' },
-  { to: '/sequence',     icon: '📋', label: 'Séquence CUA' },
   { to: '/bibliotheque', icon: '📚', label: 'Bibliothèque' },
   { to: '/progression',  icon: '🎯', label: 'Ma progression' },
   { to: '/references',   icon: '🔬', label: 'Références' },

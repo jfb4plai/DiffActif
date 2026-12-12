@@ -165,15 +165,17 @@ Restent à la relecture de l'enseignant, non contrôlables par le code : consign
 - Consumes: `genererSupports`, `exportSupportDocx`.
 - Produces: `diff_sequences.contexte jsonb` (`chapitre, criteres, choix, bloom`) et `diff_sequences.supports jsonb` (version validée).
 
-- [ ] Avant la migration : `grep -rIn "create table\|add column" --include=*.sql --exclude-dir=node_modules .` ; aucune colonne `contexte` ou `supports` existante sur `diff_sequences`.
-- [ ] Migration : `alter table public.diff_sequences add column if not exists contexte jsonb, add column if not exists supports jsonb;`. Vérifier que la politique RLS de la table couvre toujours `auth.uid() = user_id`. L'appliquer dans Supabase est un geste de l'enseignant ou demande son accord.
-- [ ] Après enregistrement d'une séquence : bouton principal « Préparer les supports de cette séquence ».
-- [ ] Retirer le bouton « Adapter » vers « Séquence ». Le menu présente : 1. Séquence CUA, 2. Supports, 3. Adapter par profil.
-- [ ] Écran Supports, dans l'ordre : chapitre (prérempli, modifiable), proposition éditable par activité avec alertes au-dessus, image facultative, case « J'ai relu », export élève et export enseignant, enregistrement. Chaque champ a un libellé, un exemple et un texte d'aide.
-- [ ] « Rouvrir » une séquence enregistrée redonne la même fiche sans appel IA.
-- [ ] Une séquence sans `contexte` (enregistrée avant) affiche ce qui manque (chapitre, critères, niveau visé) et le fait saisir ; aucun appel avant.
-- [ ] Export AU existant : 14 pt, pied de page sans italique, références retirées tant qu'elles ne sont pas revérifiées.
-- [ ] Tests, `npx vite build`, vérification à l'écran avec `vercel dev`, commit.
+- [x] Avant la migration : `grep -rIn "create table\|add column" --include=*.sql --exclude-dir=node_modules .` ; aucune colonne `contexte` ou `supports` existante sur `diff_sequences`.
+- [x] Migration : `alter table public.diff_sequences add column if not exists contexte jsonb, add column if not exists supports jsonb;`. Vérifier que la politique RLS de la table couvre toujours `auth.uid() = user_id`. L'appliquer dans Supabase est un geste de l'enseignant ou demande son accord.
+- [x] Après enregistrement d'une séquence : bouton principal « Préparer les supports de cette séquence ».
+- [x] Retirer le bouton « Adapter » vers « Séquence ». Le menu présente : 1. Séquence CUA, 2. Supports, 3. Adapter par profil.
+- [x] Écran Supports, dans l'ordre : chapitre (prérempli, modifiable), proposition éditable par activité avec alertes au-dessus, image facultative, case « J'ai relu », export élève et export enseignant, enregistrement. Chaque champ a un libellé, un exemple et un texte d'aide.
+- [x] « Rouvrir » une séquence enregistrée redonne la même fiche sans appel IA.
+- [x] Une séquence sans `contexte` (enregistrée avant) affiche ce qui manque (chapitre, critères, niveau visé) et le fait saisir ; aucun appel avant.
+- [x] Export AU existant : 14 pt, pied de page sans italique, références retirées tant qu'elles ne sont pas revérifiées.
+- [x] Tests, `npx vite build`, vérification à l'écran avec `vercel dev`, commit.
+
+Résultat (12/12/2026) : tests et `vite build` passent. `vercel dev` non disponible : parcours vérifié sur un banc local (connexion et base simulées en mémoire, IA réelle, `api/generate.js` réel). Restent à vérifier sur la préversion : Supabase et RLS réels, l'export Word ouvert depuis le navigateur. Migration `supabase/migration-supports.sql` écrite, **non appliquée**.
 
 ### Task 5 : le chapitre témoin
 

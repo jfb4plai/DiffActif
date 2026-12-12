@@ -14,6 +14,7 @@ import Module3_Sequence    from './pages/Module3_Sequence'
 import Module4_Bibliotheque from './pages/Module4_Bibliotheque'
 import Module5_Progression from './pages/Module5_Progression'
 import References          from './pages/References'
+import Supports            from './pages/Supports'
 
 function AppRoutes() {
   const { user, profile, loading } = useAuth()
@@ -60,6 +61,7 @@ function AppRoutes() {
         <Route path="/profils"      element={<Module1_Profils />} />
         <Route path="/adapter"      element={<Module2_Adapter />} />
         <Route path="/sequence"     element={<Module3_Sequence />} />
+        <Route path="/supports"     element={<Supports />} />
         <Route path="/bibliotheque" element={<Module4_Bibliotheque />} />
         <Route path="/progression"  element={<Module5_Progression />} />
         <Route path="/references"   element={<References />} />
