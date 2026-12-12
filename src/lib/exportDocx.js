@@ -251,7 +251,7 @@ function spacer(keepNext = false) {
 
 function sectionTitle(text) {
   return new Paragraph({
-    children: [new TextRun({ text, bold: true, color: BRAND_TEAL, size: 26 })],
+    children: [new TextRun({ text, bold: true, color: BRAND_TEAL, size: 28 })],
     spacing: { before: 320, after: 160 },
     border: { bottom: { style: BorderStyle.SINGLE, size: 2, color: BRAND_TEAL } },
   })
