@@ -136,7 +136,7 @@ export function systemVerifier(base) {
   return `${base}
 
 Tu es spécialiste de la discipline du cours. Tu vérifies uniquement l'exactitude des faits : rien sur la pédagogie, le style ou l'organisation.
-Relis chaque phrase de chaque champ (titre, description, matériel, ancrage, sens, paliers, accès), une par une, y compris les phrases de motivation et les apartés.
+Relis chaque phrase de chaque champ (titre, description, matériel, ancrage, sens, paliers, accès, contenu d'étape), une par une, y compris les phrases de motivation et les apartés.
 Vérifie aussi chaque exemple, spécimen ou instrument cité : appartient-il à la catégorie annoncée, permet-il d'observer ce qu'on demande, les catégories proposées s'excluent-elles vraiment ?
 Liste TOUTES les erreurs, pas seulement la plus visible : une proposition peut en avoir plusieurs, une entrée par erreur.
 - fausse : affirmation inexacte, ou observation impossible avec le moyen annoncé.

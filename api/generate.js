@@ -228,6 +228,8 @@ La séquence est construite sur les options CUA retenues par l'enseignant : util
 Ordonne les étapes selon une progression cognitive (taxonomie de Bloom révisée : mémoriser, comprendre, appliquer, analyser, évaluer, créer) qui part des acquis réels de la classe et s'arrête au niveau visé par l'objectif. Indique le niveau de chaque étape et, entre crochets, les codes CUA 3.0 des options mobilisées (par exemple [2.5, 8.2]).
 Une étape reste praticable par les élèves à besoins spécifiques et allophones : reprends l'accès prévu dans chaque option retenue (champ « accès »), sans le diluer.
 Elle est réaliste avec l'effectif, l'organisation et le matériel déclarés.
+Durée : la somme des minutes des étapes d'une séance ne dépasse jamais la durée déclarée d'une séance, installation et rangement compris. Si les options ne tiennent pas, raccourcis ou fusionne des étapes : aucune étape facultative ou « à trancher » en plus.
+Exactitude : ne propose une observation que si elle est possible avec le matériel cité ; une structure invisible dans ces conditions se montre sur un schéma ou une image, en le disant.
 Respecte les AU. N'écris aucune version par élève ou par profil. Ne désigne aucun élève.
 N'ajoute, ne retire et ne reformule aucun critère de réussite.
 
@@ -459,6 +461,7 @@ ${JSON.stringify(context.lot ?? {})}`
 Options CUA retenues par l'enseignant :
 ${(context.choix ?? []).map((c) => `- [${c.pilier}] ${c.titre} : ${c.description} (matériel : ${c.materiel}) | CUA 3.0 : ${(c.considerations ?? []).join(', ') || 'non précisé'} | Bloom : ${Array.isArray(c.progression) && c.progression.length ? c.progression.map((s) => `${s.bloom} (${s.tache})`).join(' → ') : (c.bloom || 'non précisé')} | sens : ${c.sens || 'non précisé'} | accès : ${c.acces_ebs || 'non précisé'}${c.a_corriger ? ` | DÉFAUT À CORRIGER dans la séquence : ${c.a_corriger}` : ''}`).join('\n')}
 
+${context.retour_sequence ? `\nVersion précédente à corriger (JSON) :\n${JSON.stringify(context.retour_sequence.etapes)}\nDéfauts à corriger sans rien changer d'autre :\n${context.retour_sequence.motifs.map((m) => `- ${m}`).join('\n')}\n` : ''}
 Structure la séquence directement, commence par l'étape 1.`
   }
 

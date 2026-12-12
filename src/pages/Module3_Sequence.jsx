@@ -13,6 +13,7 @@ import FicheClasse from '../components/FicheClasse'
 import { PILIERS_CUA, assemblerSequence, avecCriteres, lignes, piliersComplets } from '../lib/cua'
 import { contradictions, nomsDans, normaliser } from '../lib/ficheAmenag'
 import { genererSingulier } from '../lib/boucleSingularite'
+import { genererSequence } from '../lib/boucleSequence'
 import { LIBELLES_BLOOM, repereCua30 } from '../lib/cua30'
 import { champsPreamorce, ligneAncrage, MESSAGE_ECHEC, MESSAGE_ECHEC_TECHNIQUE } from '../lib/preamorceContexte'
 
@@ -48,6 +49,7 @@ export default function Module3_Sequence() {
     type_enseignement: fromModule2.typeEns ?? profile?.type_enseignement ?? '',
     objectif:         fromModule2.objectif ?? '',
     nb_seances:       '4',
+    duree_seance:     '50',
     profils:          fromModule2.profils ?? [],
     activite_source:  fromModule2.activite ?? '',
     effectif:         '',
@@ -73,6 +75,8 @@ export default function Module3_Sequence() {
   // Jeton de génération : toute modification ou nouveau lancement périme les générations en cours.
   const jeton = useRef(0)
   const [choisis, setChoisis]           = useState([])
+  // Alertes sur la séquence finale (durée, faits), montrées au-dessus de la zone éditable.
+  const [controle, setControle]         = useState(null)
   const [generating, setGenerating] = useState(false)
   const [resultat, setResultat]     = useState('')
   const [texteFinal, setTexteFinal] = useState('')
@@ -135,7 +139,7 @@ export default function Module3_Sequence() {
   function contexteIA(extra = {}) {
     return {
       titre: form.titre, matiere: form.matiere, niveau: form.niveau, type_enseignement: form.type_enseignement,
-      objectif: form.objectif, nb_seances: form.nb_seances, profils: form.profils,
+      objectif: form.objectif, nb_seances: form.nb_seances, duree_seance: form.duree_seance, profils: form.profils,
       effectif: form.effectif, materiel: form.materiel, description: form.description,
       ...champsPreamorce(preamorce, form.freins),
       au, criteres: lignes(form.criteres).join(' ; '),
@@ -204,12 +208,14 @@ export default function Module3_Sequence() {
     setResultat('')
     setTexteFinal('')
     setSaved(false)
+    setControle(null)
     lancer('sequence', async (valide) => {
-      const texte = await appeler('creer_sequence', contexteIA({
+      const r = await genererSequence({ appeler, context: contexteIA({
         choix: retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, materiel: p.materiel, considerations: p.considerations, bloom: p.bloom, progression: p.progression, sens: p.sens, acces_ebs: p.acces_ebs, a_corriger: p.erreur_signalee })),
-      }))
+      }) })
       if (!valide()) return
-      const complet = avecCriteres(texte, form.criteres)
+      setControle({ alertes: r.alertes, faitsVerifies: r.faitsVerifies })
+      const complet = avecCriteres(r.texte, form.criteres)
       setResultat(complet)
       setTexteFinal(complet)
       setFiche(Object.fromEntries(PILIERS_CUA.map(p => [p.id, retenues.filter(x => x.pilier === p.id).map(x => x.titre)])))
@@ -397,6 +403,17 @@ export default function Module3_Sequence() {
             <textarea className="input resize-none h-20" value={form.objectif}
               onChange={e => update('objectif', e.target.value)}
               placeholder="L'élève est capable de... à la fin de la séquence." />
+          </div>
+
+          <div>
+            <label className="label" htmlFor="duree_seance">Durée d'une séance</label>
+            <select id="duree_seance" className="input w-40" value={form.duree_seance} aria-describedby="duree-aide"
+              onChange={e => update('duree_seance', e.target.value)}>
+              {['45', '50', '90', '100'].map(n => (
+                <option key={n} value={n}>{n} minutes</option>
+              ))}
+            </select>
+            <p id="duree-aide" className="text-base text-gray-600 mt-1">Ex : 50 pour une heure de cours. L'app additionne les minutes de chaque séance et signale tout dépassement.</p>
           </div>
 
           <div>
@@ -602,6 +619,22 @@ export default function Module3_Sequence() {
           {mode === 'ia' && (
             <div className="bg-jfb-subtil rounded-xl p-4 mb-4 text-base text-gray-700 whitespace-pre-wrap leading-relaxed border border-jfb-bordure">
               {resultat}
+            </div>
+          )}
+
+          {mode === 'ia' && controle && (
+            <div className="rounded-xl p-4 mb-4 text-base border border-amber-300 bg-amber-50 text-gray-800" role="status">
+              {controle.alertes.length > 0 ? (
+                <>
+                  <p className="font-semibold mb-1">À vérifier avant de l'utiliser : vous décidez.</p>
+                  <ul className="list-disc pl-5">{controle.alertes.map((a, i) => <li key={i}>{a}</li>)}</ul>
+                </>
+              ) : (
+                <p>Les durées tiennent dans vos séances.</p>
+              )}
+              <p className="mt-2">{controle.faitsVerifies
+                ? "Les faits sont vérifiés par une IA, qui peut laisser passer une erreur : relisez la séquence."
+                : "Les faits de cette séquence n'ont pas pu être vérifiés. Relisez-les."}</p>
             </div>
           )}
 

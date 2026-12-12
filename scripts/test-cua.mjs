@@ -193,7 +193,7 @@ console.log('cua30 : OK')
     assert.equal(parametresCua(a).corps.model, 'claude-sonnet-5-5', a)
     assert.ok(parametresCua(a).corps.max_tokens >= 3000, a)
   }
-  assert.equal(parametresCua('creer_sequence').corps.output_config.format, undefined)
+  assert.ok(parametresCua('creer_sequence').corps.output_config.format.schema.properties.etapes)
   console.log('parametres : OK')
 }
 

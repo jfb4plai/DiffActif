@@ -34,6 +34,15 @@ const PROPOSITION = objet({
 })
 
 export const SCHEMAS_CUA = {
+  creer_sequence: objet({
+    etapes: liste(objet({
+      seance: { type: 'integer', description: 'Numéro de la séance, à partir de 1' },
+      minutes: { type: 'integer', description: "Durée de l'étape en minutes, un seul nombre" },
+      titre: texte("Titre de l'étape, sans numéro ni durée"),
+      contenu: texte('Objectif, niveau de Bloom et codes CUA 3.0, modalité, déroulement et choix offerts à tous ; texte simple avec des tirets, sans astérisques'),
+    }), '4 à 6 étapes, dans l\'ordre'),
+    vigilance: liste(texte('Un point, une phrase'), "Points que l'enseignant doit trancher ou préparer ; 0 à 4"),
+  }),
   cua_questions: objet({
     questions: liste(objet({
       question: texte('Une question courte, une seule information demandée'),
@@ -157,7 +166,7 @@ export function messageCua(c) {
   return `Titre / thème : ${c.titre}
 Objectif final : ${c.objectif}${niveauDepuisObjectif(c.objectif) ? `\nNiveau de Bloom exigé par l'objectif (niveau_vise) : ${niveauDepuisObjectif(c.objectif)}` : ''}
 Critères de réussite communs : ${c.criteres}
-Nombre de séances : ${c.nb_seances}
+Nombre de séances : ${c.nb_seances}${c.duree_seance ? `\nDurée d'une séance : ${c.duree_seance} minutes` : ''}
 Effectif et organisation : ${c.effectif}
 Matériel disponible : ${c.materiel}
 Description de la classe par l'enseignant : ${c.description}

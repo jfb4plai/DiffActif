@@ -7,6 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:au": "node scripts/test-au-layout.mjs",
+    "test:sequence": "node scripts/test-sequence.mjs",
     "test:singularite": "node scripts/test-singularite.mjs",
     "test:extraction": "node scripts/test-extraction-reelle.mjs",
     "test:singularite-reel": "node scripts/test-singularite-reel.mjs"
