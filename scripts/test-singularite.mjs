@@ -62,9 +62,15 @@ assert.ok(!invalides.includes('ok'))
 
 // genererSingulier (boucle d'ancrage et de contre-épreuve)
 const PIL = ['representation', 'action_expression', 'engagement']
-const lotValide = () => Object.fromEntries(PIL.map((p) => [p, [0, 1, 2].map((i) => ({
-  titre: `t${i}`, description: 'd', materiel: 'm',
-  ancrage: { notion_id: 'n1', categorie: 'sait', effet: 'Pairage' },
+const CODE = { representation: '2.5', action_expression: '5.1', engagement: '8.2' }
+const EFFETS = ['Pairage des élèves qui savent avec ceux qui confondent', 'Exemples puisés dans les erreurs fréquentes du groupe', 'Rappel visuel avant chaque étape de la tâche', 'Temps de reformulation orale accordé aux hésitants', 'Choix du support laissé à chaque binôme', 'Modèle commenté à voix haute par un pair', 'Rotation des rôles pour réinvestir la règle', 'Cartes-mots affichées pour les termes nouveaux', 'Bilan collectif à partir des erreurs relevées']
+const DESCRIPTIONS = ['Les élèves trient des étiquettes devant le tableau', 'Un schéma muet est complété par binômes en silence', 'Une courte démonstration filmée est commentée', 'Chaque groupe construit une maquette en carton', 'Les élèves enregistrent une explication sur tablette', 'Un jeu de rôle met en scène deux ouvriers', 'Un débat mouvant place chacun sur une ligne', 'Un défi chronométré oppose deux équipes', 'Chaque élève choisit une affiche à présenter']
+const lotValide = () => Object.fromEntries(PIL.map((p, k) => [p, [0, 1, 2].map((i) => ({
+  titre: `Titre ${p} ${i}`, description: DESCRIPTIONS[k * 3 + i], materiel: 'm',
+  considerations: [CODE[p]], bloom: 'analyser', acces_ebs: 'Consigne dite et écrite',
+  progression: [{ bloom: 'comprendre', tache: 'Observer des exemples' }, { bloom: 'analyser', tache: 'Comparer et classer' }],
+  sens: 'Cette notion sert dans la vie de tous les jours, par exemple pour comprendre ce que racontent les gens autour de soi.',
+  ancrage: { notion_id: 'n1', categorie: 'sait', effet: EFFETS[k * 3 + i] },
 }))]))
 const lotZero = () => {
   const l = lotValide()
@@ -73,8 +79,9 @@ const lotZero = () => {
 }
 const comptesCtx = { n1: { sait: 6, hesite: 3, confond: 9, ne_sait_pas: 0 } }
 const ctxBase = { objectif: 'o' }
-const mkAppeler = ({ lots = [], juges = [] } = {}) => {
-  const n = { cua_propositions: 0, cua_juger: 0 }
+const toutClair = (c) => ({ verdicts: Object.values(c.lot).flat().map((p) => ({ id: p.id, verdict: 'clair', motif: '' })) })
+const mkAppeler = ({ lots = [], juges = [], relires = [toutClair], verifs = [() => ({ erreurs: [] })] } = {}) => {
+  const n = { cua_propositions: 0, cua_juger: 0, cua_relire: 0, cua_verifier: 0 }
   const recus = []
   const f = async (action, context) => {
     recus.push({ action, context })
@@ -83,7 +90,8 @@ const mkAppeler = ({ lots = [], juges = [] } = {}) => {
       const l = lots[Math.min(i, lots.length - 1)] ?? lotValide
       return JSON.stringify(l())
     }
-    const j = juges[Math.min(i, juges.length - 1)]
+    const liste = action === 'cua_relire' ? relires : action === 'cua_verifier' ? verifs : juges
+    const j = liste[Math.min(i, liste.length - 1)]
     return JSON.stringify(j(context))
   }
   f.n = n
@@ -172,4 +180,117 @@ const tousInterch = (c) => ({
   assert.equal(res.interchangeables.length, 9)
 }
 
+{
+  // Cas ambigu à la relecture : régénération ciblée (lot précédent + motif), puis lot accepté
+  const ambigu = (c) => ({ verdicts: Object.values(c.lot).flat().map((p) => ({ id: p.id, verdict: p.id === 'engagement-1' ? 'a_regenerer' : 'clair', motif: p.id === 'engagement-1' ? 'taille supposée' : '' })) })
+  const ap = mkAppeler({ juges: [tousDepend], relires: [ambigu, toutClair] })
+  const res = await genererSingulier({ appeler: ap, context: ctxBase, notions, comptages: comptesCtx })
+  assert.equal(res.statut, 'ok')
+  assert.equal(ap.n.cua_relire, 2)
+  const reprise = ap.recus.filter((x) => x.action === 'cua_propositions')[1].context
+  assert.deepEqual(reprise.retours, [{ id: 'engagement-1', motif: 'taille supposée' }])
+  assert.equal(reprise.precedent.engagement[1].id, 'engagement-1')
+  assert.equal(ap.recus.find((x) => x.action === 'cua_relire').context.lot.representation[0].id, 'representation-0')
+}
+{
+  // Défaut déterministe (ancrages répétitifs) : pas de relecture, retour ciblé sur la proposition fautive
+  const repetitif = () => { const l = lotValide(); l.engagement[2].ancrage.effet = l.engagement[1].ancrage.effet; return l }
+  const ap = mkAppeler({ lots: [repetitif, lotValide], juges: [tousDepend] })
+  const res = await genererSingulier({ appeler: ap, context: ctxBase, notions, comptages: comptesCtx })
+  assert.equal(res.statut, 'ok')
+  assert.equal(ap.n.cua_relire, 1)
+  const reprise = ap.recus.filter((x) => x.action === 'cua_propositions')[1].context
+  assert.equal(reprise.retours.length, 1)
+  assert.equal(reprise.retours[0].id, 'engagement-2')
+  assert.match(reprise.retours[0].motif, /ancrage trop proche/)
+}
+{
+  // Relecture illisible : tentative échouée (fail closed)
+  const res = await genererSingulier({
+    appeler: async (a) => (a === 'cua_propositions' ? JSON.stringify(lotValide()) : 'pas du json'),
+    context: ctxBase, notions, comptages: comptesCtx, essaisMax: 0,
+  })
+  assert.equal(res.statut, 'echec')
+}
+
+{
+  // Imprécision signalée : pas de régénération, la remarque accompagne la proposition
+  const signale = (c) => ({ verdicts: Object.values(c.lot).flat().map((p) => ({ id: p.id, verdict: p.id === 'representation-2' ? 'a_signaler' : 'clair', motif: p.id === 'representation-2' ? 'images à choisir' : '' })) })
+  const ap = mkAppeler({ juges: [tousDepend], relires: [signale] })
+  const res = await genererSingulier({ appeler: ap, context: ctxBase, notions, comptages: comptesCtx })
+  assert.equal(res.statut, 'ok')
+  assert.equal(ap.n.cua_relire, 1)
+  assert.equal(res.propositions.representation[2].a_relire, 'images à choisir')
+  assert.equal('a_relire' in res.propositions.representation[0], false)
+}
+
+{
+  // Refus persistant : deux régénérations, puis la proposition est livrée avec l'erreur signalée
+  const toujours = (c) => ({ verdicts: Object.values(c.lot).flat().map((p) => ({ id: p.id, verdict: p.id === 'engagement-1' ? 'a_regenerer' : 'clair', motif: p.id === 'engagement-1' ? 'faux' : '' })) })
+  let n = 0
+  const varie = () => { const l = lotValide(); l.engagement[1].materiel = `m${n++}`; return l }
+  const ap = mkAppeler({ lots: [varie, varie, varie], juges: [tousDepend], relires: [toujours] })
+  const res = await genererSingulier({ appeler: ap, context: ctxBase, notions, comptages: comptesCtx, essaisMax: 5 })
+  assert.equal(res.statut, 'ok')
+  assert.equal(ap.n.cua_relire, 3)
+  assert.equal(res.propositions.engagement[1].erreur_signalee, 'faux')
+  assert.equal('erreur_signalee' in res.propositions.engagement[0], false)
+}
+
+{
+  // Erreur de fait : régénération ciblée avec la correction, même si la relecture trouve la carte claire
+  const fausse = () => ({ erreurs: [{ id: 'action_expression-2', phrase: 'les levures du yaourt', correction: 'le yaourt est fait par des bactéries', gravite: 'fausse' }] })
+  const nuance = () => ({ erreurs: [{ id: 'representation-0', phrase: 'contour net', correction: 'peu visible au microscope optique', gravite: 'a_nuancer' }] })
+  const ap = mkAppeler({ juges: [tousDepend], verifs: [fausse, nuance] })
+  const res = await genererSingulier({ appeler: ap, context: ctxBase, notions, comptages: comptesCtx })
+  assert.equal(res.statut, 'ok')
+  const reprise = ap.recus.filter((x) => x.action === 'cua_propositions')[1].context
+  assert.deepEqual(reprise.retours.map((r) => r.id), ['action_expression-2'])
+  assert.match(reprise.retours[0].motif, /yaourt.*bactéries/)
+  assert.equal(ap.n.cua_verifier, 2)
+}
+{
+  // Erreur persistante : toutes les erreurs de la carte sont montrées à l'enseignant
+  const deux = () => ({ erreurs: [1, 2].map((k) => ({ id: 'engagement-1', phrase: `p${k}`, correction: `c${k}`, gravite: 'fausse' })) })
+  let n = 0
+  const varie = () => { const l = lotValide(); l.engagement[1].materiel = `m${n++}`; return l }
+  const ap = mkAppeler({ lots: [varie, varie, varie], juges: [tousDepend], verifs: [deux] })
+  const res = await genererSingulier({ appeler: ap, context: ctxBase, notions, comptages: comptesCtx, essaisMax: 5 })
+  assert.equal(res.statut, 'ok')
+  assert.match(res.propositions.engagement[1].erreur_signalee, /p1.*c1.*p2.*c2/)
+}
+
+{
+  // Lot relu puis réparations qui échouent jusqu'au bout : le lot relu est livré, erreurs marquées
+  const fausse = () => ({ erreurs: [{ id: 'engagement-1', phrase: 'p', correction: 'c', gravite: 'fausse' }] })
+  const casse = () => { const l = lotValide(); l.engagement[1].sens = ''; return l }
+  const ap = mkAppeler({ lots: [lotValide, casse, casse, lotValide], juges: [tousDepend], verifs: [fausse] })
+  let n = 0
+  const appeler = async (a, c) => (a === 'cua_propositions' && (n === 1 || n === 2) ? (n++, JSON.stringify(casse())) : (a === 'cua_propositions' && n++, ap(a, c)))
+  const res = await genererSingulier({ appeler, context: ctxBase, notions, comptages: comptesCtx })
+  assert.equal(res.statut, 'ok')
+  assert.match(res.propositions.engagement[1].erreur_signalee, /« p » : c/)
+  assert.ok(res.propositions.engagement[1].sens)
+}
+{
+  // Une quatrième proposition ne fait pas échouer le lot
+  const quatre = () => { const l = lotValide(); l.engagement.push({ ...l.engagement[0], titre: 'de trop' }); return l }
+  const res = await genererSingulier({ appeler: mkAppeler({ lots: [quatre, quatre], juges: [tousDepend] }), context: ctxBase, notions, comptages: comptesCtx })
+  assert.equal(res.statut, 'ok')
+  assert.equal(res.propositions.engagement.length, 3)
+}
+
 console.log('test-singularite : OK')
+
+// Troncature : tentative ratée (réessai), échec technique si elle se répète ; autres erreurs : remontent.
+{
+  const base = await import('../src/lib/boucleSingularite.js')
+  let n = 0
+  const tronque = async () => { n++; throw Object.assign(new Error('coupée'), { code: 'troncature' }) }
+  const r = await base.genererSingulier({ appeler: tronque, context: ctxBase, notions: [{ id: 'n1', libelle: 'a', cle: true }], comptages: comptesCtx })
+  assert.equal(r.statut, 'echec')
+  assert.equal(r.raison, 'invalide')
+  assert.equal(n, 3)
+  await assert.rejects(base.genererSingulier({ appeler: async () => { throw new Error('réseau') }, context: ctxBase, notions: [{ id: 'n1', libelle: 'a', cle: true }], comptages: comptesCtx }), /réseau/)
+  console.log('troncature : OK')
+}

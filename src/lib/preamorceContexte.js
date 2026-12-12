@@ -22,5 +22,8 @@ export function ligneAncrage(ancrage, notions) {
   return { notion, categorie: LIBELLES_CATEGORIE[ancrage.categorie] ?? ancrage.categorie, effet: ancrage.effet }
 }
 
+export const MESSAGE_ECHEC_TECHNIQUE =
+  "La génération n'a pas abouti : réponse de l'IA incomplète ou mal formée à plusieurs reprises. Relancez ; si cela se répète, raccourcissez la description de la classe."
+
 export const MESSAGE_ECHEC =
   "Les propositions restent trop proches de celles d'une autre classe. Ajoutez une précision dans « Description de la classe », « Freins d'accrochage » ou les notes du comptage, puis relancez."

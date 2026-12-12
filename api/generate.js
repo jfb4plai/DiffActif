@@ -9,7 +9,7 @@
  */
 
 import { requireUser } from './_auth.js'
-import { SCHEMAS_CUA, MAX_TOKENS_CUA, systemCua, messageCua } from './_cua.js'
+import { SCHEMAS_CUA, MAX_TOKENS_CUA, systemCua, messageCua, parametresCua } from './_cua.js'
 
 /** Message de troncature propre à l'action : seule la séquence se réduit par le nombre de choix ou de séances. */
 export function messageErreurTroncature(action) {
@@ -64,19 +64,25 @@ export default async function handler(req, res) {
       : null
 
   try {
+    // Actions CUA : modèle, budget et format sont réglés dans _cua.js.
+    const cua = MAX_TOKENS_CUA[action] ? parametresCua(action) : null
+    const reglages = cua?.corps ?? {
+      model: 'claude-haiku-5-5',
+      max_tokens: action === 'appliquer_au' ? 4096 : action === 'adapter_activite' ? 2000 : action === 'verifier_exercice' ? 800 : 1200,
+      ...(outputConfig ? { output_config: outputConfig } : {}),
+    }
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
+        ...(cua?.entetes ?? {}),
       },
       body: JSON.stringify({
-        model: 'claude-haiku-5-5',
-        max_tokens: MAX_TOKENS_CUA[action] ?? (action === 'appliquer_au' ? 4096 : action === 'adapter_activite' ? 2000 : action === 'verifier_exercice' ? 800 : 1200),
+        ...reglages,
         system: systemPrompt,
         messages: [{ role: 'user', content: userMessage }],
-        ...(outputConfig ? { output_config: outputConfig } : {}),
       }),
     })
 
@@ -89,10 +95,11 @@ export default async function handler(req, res) {
     }
 
     const data = await response.json()
-    const text = data.content?.[0]?.text ?? ''
+    const text = data.content?.find?.((b) => b.type === 'text')?.text ?? ''
     // Une sortie CUA coupée serait incomplète (JSON illisible ou séquence tronquée).
-    if (MAX_TOKENS_CUA[action] && data.stop_reason === 'max_tokens') {
-      return res.status(502).json({ error: messageErreurTroncature(action) })
+    // Un refus laisse la réponse vide : comme une coupure, c'est une tentative ratée que la boucle relance.
+    if (MAX_TOKENS_CUA[action] && (data.stop_reason === 'max_tokens' || data.stop_reason === 'refusal')) {
+      return res.status(502).json({ error: messageErreurTroncature(action), code: 'troncature' })
     }
     return res.status(200).json({ text })
 
@@ -218,6 +225,8 @@ Chaque étape contient :
 - Choix offerts à tous les élèves à cette étape (le chemin varie, l'exigence ne change pas)
 
 La séquence est construite sur les options CUA retenues par l'enseignant : utilise-les toutes, n'en ajoute pas d'autres à leur place.
+Ordonne les étapes selon une progression cognitive (taxonomie de Bloom révisée : mémoriser, comprendre, appliquer, analyser, évaluer, créer) qui part des acquis réels de la classe et s'arrête au niveau visé par l'objectif. Indique le niveau de chaque étape et, entre crochets, les codes CUA 3.0 des options mobilisées (par exemple [2.5, 8.2]).
+Une étape reste praticable par les élèves à besoins spécifiques et allophones : reprends l'accès prévu dans chaque option retenue (champ « accès »), sans le diluer.
 Elle est réaliste avec l'effectif, l'organisation et le matériel déclarés.
 Respecte les AU. N'écris aucune version par élève ou par profil. Ne désigne aucun élève.
 N'ajoute, ne retire et ne reformule aucun critère de réussite.
@@ -428,10 +437,27 @@ ${JSON.stringify(context.miroir ?? {})}
 Rends un verdict par proposition du lot réel, par id.`
   }
 
+  if (action === 'cua_relire') {
+    return `Propositions à relire (JSON, regroupées par principe) :
+${JSON.stringify(context.lot ?? {})}
+Matériel déclaré : ${context.materiel ?? 'non précisé'}
+Objectif : ${context.objectif ?? 'non précisé'}
+Critères de réussite : ${context.criteres ?? 'non précisés'}
+Préamorce de la classe :
+${(context.notions ?? []).map((n) => `- [${n.id}] ${n.libelle} : ${JSON.stringify(context.comptages?.[n.id] ?? {})}`).join('\n')}
+Rends un verdict par proposition, par id.`
+  }
+
+  if (action === 'cua_verifier') {
+    return `Objectif du cours : ${context.objectif ?? 'non précisé'}
+Propositions à vérifier (JSON, regroupées par principe) :
+${JSON.stringify(context.lot ?? {})}`
+  }
+
   if (action === 'creer_sequence') {
     return `${messageCua(context)}
 Options CUA retenues par l'enseignant :
-${(context.choix ?? []).map((c) => `- [${c.pilier}] ${c.titre} : ${c.description} (matériel : ${c.materiel})`).join('\n')}
+${(context.choix ?? []).map((c) => `- [${c.pilier}] ${c.titre} : ${c.description} (matériel : ${c.materiel}) | CUA 3.0 : ${(c.considerations ?? []).join(', ') || 'non précisé'} | Bloom : ${Array.isArray(c.progression) && c.progression.length ? c.progression.map((s) => `${s.bloom} (${s.tache})`).join(' → ') : (c.bloom || 'non précisé')} | sens : ${c.sens || 'non précisé'} | accès : ${c.acces_ebs || 'non précisé'}${c.a_corriger ? ` | DÉFAUT À CORRIGER dans la séquence : ${c.a_corriger}` : ''}`).join('\n')}
 
 Structure la séquence directement, commence par l'étape 1.`
   }

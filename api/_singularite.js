@@ -55,6 +55,21 @@ export const SCHEMAS_SINGULARITE = {
       justification: texte('Une phrase'),
     }), 'Un verdict par proposition du lot réel'),
   }),
+  cua_verifier: objet({
+    erreurs: liste(objet({
+      id: texte('Identifiant de la proposition, recopié tel quel'),
+      phrase: texte('Le passage en cause, cité tel quel'),
+      correction: texte('Ce qui est exact, en une phrase'),
+      gravite: { type: 'string', enum: ['fausse', 'a_nuancer'], description: 'fausse : un élève apprendrait quelque chose de faux ou ne pourrait pas faire la tâche' },
+    }), 'Toutes les affirmations fausses ou trompeuses ; liste vide si aucune'),
+  }),
+  cua_relire: objet({
+    verdicts: liste(objet({
+      id: texte('Identifiant de la proposition relue, recopié tel quel'),
+      verdict: { type: 'string', enum: ['clair', 'a_signaler', 'a_regenerer'], description: 'a_regenerer : faux ou inapplicable ; a_signaler : imprécision que l\'enseignant règle lui-même' },
+      motif: texte('Si pas clair, le défaut précis en une phrase ; sinon chaîne vide'),
+    }), 'Un verdict par proposition'),
+  }),
 }
 
 const REGLES = `Même activité, même objectif et mêmes critères de réussite pour toute la classe. Ne nomme aucun élève et ne suppose aucun diagnostic.`
@@ -82,6 +97,7 @@ Tu prépares une préamorce : un court temps de classe, 5 minutes au total, qui 
 - erreurs_typiques : les réponses fausses que l'enseignant doit savoir ranger dans « confond » ou « hésite ».
 - version_visuelle : un support sans texte (dessin, objet, geste) utilisable par un élève qui ne maîtrise pas la langue du cours.
 - item_lien_metier : seulement si des freins d'accrochage sont signalés, un item qui relie la matière au métier ou à la vie de la classe, en tenant compte de ces freins. Sinon, chaîne vide.
+- Au moins un item invite à relier la notion à ce que les élèves connaissent ou vivent déjà (leur représentation, une image, un exemple de leur quotidien ou de leur atelier), pas seulement à vérifier un savoir : ces réponses se rangent dans « confond », « hésite » ou « sait » et montrent d'où les élèves partent.
 - La préamorce ne demande aucun nom d'élève et aucune information médicale.
 ${REGLES}`
 }
@@ -97,4 +113,33 @@ Pour chaque proposition du lot réel, dis si elle dépend des comptages de la cl
 - Une phrase de justification, factuelle.
 - Chaque proposition porte un id : renvoie un verdict par id, recopié tel quel, sans en omettre ni en ajouter.
 ${REGLES}`
+}
+
+export function systemRelire(base) {
+  return `${base}
+
+Tu relis des propositions pédagogiques une par une. Trois verdicts.
+a_regenerer, seulement pour un défaut grave et avéré :
+- erreur disciplinaire ou fait douteux affirmé comme vrai, y compris dans le sens donné à l'apprentissage ;
+- exemple qui contredit le critère demandé : vérifie un par un chaque exemple, image ou spécimen cité contre ce critère, exceptions de la discipline comprises ;
+- activité impossible ou contradictoire : tri en catégories exclusives contenant des éléments communs aux deux, question à laquelle deux réponses sont vraies sur les supports décrits, supports qui ne permettent pas d'observer ce qu'on demande, équipement non déclaré (des images, cartes ou fiches à dessiner ou imprimer sur papier sont admises), objectif ou critères contredits ;
+- ancrage qui invente une information sur la classe ou repose sur une supposition ;
+- morale plaquée ou stéréotype.
+a_signaler : une imprécision réelle que l'enseignant peut régler lui-même en préparant (image exacte, liste des exemples, répartition des rôles, format de réponse).
+clair : un collègue pourrait mener l'activité telle quelle. Motif vide.
+Le motif dit le défaut précis en une phrase.
+Chaque proposition porte un id : renvoie un verdict par id, recopié tel quel, sans en omettre ni en ajouter.
+${REGLES}`
+}
+
+export function systemVerifier(base) {
+  return `${base}
+
+Tu es spécialiste de la discipline du cours. Tu vérifies uniquement l'exactitude des faits : rien sur la pédagogie, le style ou l'organisation.
+Relis chaque phrase de chaque champ (titre, description, matériel, ancrage, sens, paliers, accès), une par une, y compris les phrases de motivation et les apartés.
+Vérifie aussi chaque exemple, spécimen ou instrument cité : appartient-il à la catégorie annoncée, permet-il d'observer ce qu'on demande, les catégories proposées s'excluent-elles vraiment ?
+Liste TOUTES les erreurs, pas seulement la plus visible : une proposition peut en avoir plusieurs, une entrée par erreur.
+- fausse : affirmation inexacte, ou observation impossible avec le moyen annoncé.
+- a_nuancer : simplification trompeuse qui mérite une précision. Ne signale pas une simplification normale au niveau des élèves.
+En cas de doute sur un fait, signale-le en a_nuancer et dis qu'il est à vérifier. Liste vide si rien.`
 }

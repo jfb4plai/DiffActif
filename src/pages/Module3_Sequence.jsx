@@ -13,7 +13,8 @@ import FicheClasse from '../components/FicheClasse'
 import { PILIERS_CUA, assemblerSequence, avecCriteres, lignes, piliersComplets } from '../lib/cua'
 import { contradictions, nomsDans, normaliser } from '../lib/ficheAmenag'
 import { genererSingulier } from '../lib/boucleSingularite'
-import { champsPreamorce, ligneAncrage, MESSAGE_ECHEC } from '../lib/preamorceContexte'
+import { LIBELLES_BLOOM, repereCua30 } from '../lib/cua30'
+import { champsPreamorce, ligneAncrage, MESSAGE_ECHEC, MESSAGE_ECHEC_TECHNIQUE } from '../lib/preamorceContexte'
 
 const NOMS_PILIERS = Object.fromEntries(PRINCIPES_CUA.map(p => [p.id, p.label]))
 
@@ -147,7 +148,7 @@ export default function Module3_Sequence() {
   async function appeler(action, context) {
     const res = await apiFetch('/api/generate', { action, context })
     const data = await res.json()
-    if (!res.ok) throw new Error(data.error ?? 'Erreur serveur')
+    if (!res.ok) throw Object.assign(new Error(data.error ?? 'Erreur serveur'), { code: data.code })
     return data.text
   }
 
@@ -168,10 +169,10 @@ export default function Module3_Sequence() {
   // Lot ancré sur les comptages et contre-épreuvé ; en échec, aucun lot n'est affiché et l'état précédent est conservé.
   async function chargerPropositions(context, valide) {
     if (!preamorce) throw new Error("La préamorce comptée est requise avant les propositions.")
-    const r = await genererSingulier({ appeler, context, notions: preamorce.notions, comptages: preamorce.comptages })
+    const r = await genererSingulier({ appeler, context, notions: preamorce.notions, comptages: preamorce.comptages, essaisMax: 5 })
     if (!valide()) return
     if (r.statut !== 'ok') {
-      setError(MESSAGE_ECHEC)
+      setError(r.raison === 'proximite' ? MESSAGE_ECHEC : MESSAGE_ECHEC_TECHNIQUE)
       return
     }
     setPropositions(r.propositions)
@@ -205,7 +206,7 @@ export default function Module3_Sequence() {
     setSaved(false)
     lancer('sequence', async (valide) => {
       const texte = await appeler('creer_sequence', contexteIA({
-        choix: retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, materiel: p.materiel })),
+        choix: retenues.map(p => ({ pilier: NOMS_PILIERS[p.pilier], titre: p.titre, description: p.description, materiel: p.materiel, considerations: p.considerations, bloom: p.bloom, progression: p.progression, sens: p.sens, acces_ebs: p.acces_ebs, a_corriger: p.erreur_signalee })),
       }))
       if (!valide()) return
       const complet = avecCriteres(texte, form.criteres)
@@ -518,6 +519,9 @@ export default function Module3_Sequence() {
           <button type="button" onClick={proposer} disabled={bloque || !reponsesCompletes} className="btn-accent w-full py-3 text-base font-semibold">
             {generating === 'propositions' ? 'Propositions en cours...' : '2. Voir les propositions'}
           </button>
+          {generating === 'propositions' && (
+            <p className="text-base text-gray-700 mt-2" role="status">Les propositions sont relues puis mises à l'épreuve d'une autre classe : comptez environ 5 minutes, parfois plus. Gardez cette page ouverte.</p>
+          )}
         </div>
       )}
       {questions?.length === 0 && !propositions && !generating && (
@@ -540,6 +544,24 @@ export default function Module3_Sequence() {
                     </span>
                     <span className="block mt-2 text-gray-700">{x.description}</span>
                     <span className="block mt-2 text-sm text-gray-600">Matériel : {x.materiel}</span>
+                    {x.erreur_signalee && <span className="block mt-2 text-base text-red-900 bg-red-50 border border-red-300 rounded p-2"><strong>Erreur signalée par la relecture de l'IA, à corriger ou à écarter :</strong> {x.erreur_signalee}</span>}
+                    {x.a_relire && <span className="block mt-2 text-base text-amber-900 bg-amber-50 rounded p-2">À vérifier avant usage : {x.a_relire}</span>}
+                    {x.sens && <span className="block mt-2 text-base text-gray-800">Pourquoi cela compte : {x.sens}</span>}
+                    {Array.isArray(x.progression) && x.progression.length > 0 && (
+                      <span className="block mt-2 text-base text-gray-800">
+                        Progression :
+                        <ol className="list-decimal ml-5">
+                          {x.progression.map((e, i) => <li key={i}><strong>{LIBELLES_BLOOM[e.bloom] ?? e.bloom}</strong> : {e.tache}</li>)}
+                        </ol>
+                      </span>
+                    )}
+                    {x.acces_ebs && <span className="block mt-2 text-base text-gray-800">Accessible à tous : {x.acces_ebs}</span>}
+                    {Array.isArray(x.considerations) && x.considerations.length > 0 && (
+                      <span className="block mt-2 text-base text-gray-700">
+                        CUA 3.0 : {x.considerations.map(c => `${c} ${repereCua30(c) ?? ''}`.trim()).join(' · ')}
+                        {x.bloom && ` — niveau visé : ${LIBELLES_BLOOM[x.bloom] ?? x.bloom}`}
+                      </span>
+                    )}
                     {(() => {
                       const a = ligneAncrage(x.ancrage, preamorce?.notions)
                       return a && <span className="block mt-2 text-base text-gray-800">Ancrage : {a.notion} ({a.categorie}) — {a.effet}</span>
@@ -552,6 +574,12 @@ export default function Module3_Sequence() {
               )}
             </fieldset>
           ))}
+          <p className="text-base text-gray-900 bg-amber-50 border border-amber-300 rounded p-3">
+            Les faits sont vérifiés par une IA, qui peut se tromper ou laisser passer une erreur. Relisez chaque proposition retenue avant de la présenter aux élèves.
+          </p>
+          <p className="text-base text-gray-700">
+            Cadre : Conception universelle de l'apprentissage 3.0 (CAST, 2024). Les codes sont des pistes à combiner, pas une liste à cocher. Formulations originales, non reprises du CAST. Source hors corpus RISS.
+          </p>
           {panneauAr}
           <button type="button" onClick={generer} disabled={bloque || !retenues.length || arAVerifier} className="btn-accent w-full py-3 text-base font-semibold">
             {generating === 'sequence' ? 'Génération en cours...' : `3. Générer la séquence avec ${retenues.length} choix`}
