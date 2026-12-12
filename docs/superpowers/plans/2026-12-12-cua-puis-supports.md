@@ -108,17 +108,19 @@ Marge étroite : 78,5 s pour un seuil de 80 s et une limite de 120 s. `proposer_
   - `validerSupport(fiche): string[]`, `estimerLignes(activite): number`, `LIGNES_PAR_PAGE = 30`.
   - `construireSupportDocx(fiche, { corrige }): Document` et `exportSupportDocx(fiche, options): Promise<void>`.
 
-- [ ] Écrire les tests sur une fiche fictive (la plante : racine, tige, feuille) :
+- [x] Écrire les tests sur une fiche fictive (la plante : racine, tige, feuille) :
   - `validerSupport` signale : consigne sans verbe, activité sans consigne, activité de plus de 30 lignes.
   - Dans le XML produit : aucune taille sous 28 demi-points, interligne `360` sur chaque paragraphe de texte, aucun `<w:i/>`, page 11906 × 16838.
   - Chaque activité : `keepNext` sur tous ses paragraphes sauf le dernier.
   - Deux constructions de la même fiche donnent le même `document.xml`.
-- [ ] `npm run test:support` échoue.
-- [ ] Écrire les trois modules.
-- [ ] Le test passe ; exporter la fiche fictive, l'ouvrir dans Word et vérifier qu'aucune activité n'est coupée.
-- [ ] Commit.
+- [x] `npm run test:support` échoue.
+- [x] Écrire les trois modules.
+- [x] Le test passe ; exporter la fiche fictive, l'ouvrir dans Word et vérifier qu'aucune activité n'est coupée.
+- [x] Commit.
 
 Limite à afficher à l'enseignant : Word fixe la pagination finale. L'estimation en lignes réduit le risque sans le supprimer.
+
+**Résultat du 2026-12-12** : essais dans Word pour Mac avec des données fictives. Quatre activités remplies jusqu'à la limite (cases, lignes d'écriture, tableau, phrases longues) tiennent chacune sur une page après calibrage ; avant calibrage, 21 cases ou 25 lignes débordaient. Non vérifié : impression papier, autres traitements de texte. Les modules ne sont pas encore appelés par l'application (tâches 3 et 4).
 
 ### Task 3 : générer le support et la vérification des acquis
 
