@@ -537,7 +537,7 @@ export default function Module3_Sequence() {
             {generating === 'propositions' ? 'Propositions en cours...' : '2. Voir les propositions'}
           </button>
           {generating === 'propositions' && (
-            <p className="text-base text-gray-700 mt-2" role="status">Les propositions sont relues puis mises à l'épreuve d'une autre classe : comptez environ 5 minutes, parfois plus. Gardez cette page ouverte.</p>
+            <p className="text-base text-gray-700 mt-2" role="status">Les propositions sont relues puis mises à l'épreuve d'une autre classe : comptez environ 7 minutes, parfois plus. Gardez cette page ouverte.</p>
           )}
         </div>
       )}

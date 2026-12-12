@@ -59,13 +59,14 @@ export const SCHEMAS_CUA = {
 
 /**
  * Corps et en-têtes propres à une action CUA : tout passe par Sonnet.
- * `disabled` est refusé par l'API ; réflexion adaptative à effort bas, avec repli en cas de refus.
+ * `disabled` est refusé par l'API ; réflexion adaptative à effort moyen, avec repli en cas de refus.
+ * Mesure du 2026-12-12 (un essai par action) : appel le plus long 78,5 s pour une limite de 120 s, aucune coupure.
  */
 export function parametresCua(action) {
   const max_tokens = MAX_TOKENS_CUA[action]
   const format = SCHEMAS_CUA[action] ? { type: 'json_schema', schema: SCHEMAS_CUA[action] } : null
   return {
-    corps: { model: 'claude-sonnet-5-5', max_tokens, thinking: { type: 'adaptive' }, fallbacks: 'default', output_config: { effort: 'low', ...(format ? { format } : {}) } },
+    corps: { model: 'claude-sonnet-5-5', max_tokens, thinking: { type: 'adaptive' }, fallbacks: 'default', output_config: { effort: 'medium', ...(format ? { format } : {}) } },
     entetes: { 'anthropic-beta': 'server-side-fallback-2026-07-01' },
   }
 }
@@ -79,6 +80,10 @@ export const MAX_TOKENS_CUA = {
   cua_juger: 5000,
   cua_relire: 8000,
   cua_verifier: 8000,
+  // Adaptation des supports (module Adapter) : mêmes réglages ; à 2000 et 800 jetons, Haiku coupait la réponse.
+  appliquer_au: 8000,
+  adapter_activite: 8000,
+  verifier_exercice: 8000,
 }
 
 const RESPECT = `Les aménagements universels (AU) valent pour toute la classe. L'activité est la même pour toute la classe, avec le même objectif et les mêmes critères de réussite ; seuls les chemins varient. N'écris aucune version par élève ou par profil. Ne désigne aucun élève et ne suppose aucun diagnostic.`

@@ -182,7 +182,7 @@ console.log('cua30 : OK')
   const r = parametresCua('cua_relire')
   assert.equal(r.corps.model, 'claude-sonnet-5-5')
   assert.deepEqual(r.corps.thinking, { type: 'adaptive' })
-  assert.equal(r.corps.output_config.effort, 'low')
+  assert.equal(r.corps.output_config.effort, 'medium')
   assert.ok(r.corps.output_config.format.schema && r.corps.max_tokens >= 8000 && r.corps.fallbacks === 'default')
   assert.ok(r.entetes['anthropic-beta'])
   for (const a of ['cua_propositions', 'creer_sequence']) {
@@ -213,4 +213,16 @@ console.log('cua30 : OK')
   const { parametresCua } = await import('../api/_cua.js')
   assert.ok(parametresCua('cua_preamorce').corps.max_tokens >= 10000)
   console.log('preamorce-taille : OK')
+}
+
+// Adaptation des supports : même modèle et même effort que la CUA, budget qui couvre la réflexion.
+{
+  const { parametresCua } = await import('../api/_cua.js')
+  for (const a of ['creer_sequence', 'appliquer_au', 'adapter_activite', 'verifier_exercice']) {
+    const { corps } = parametresCua(a)
+    assert.equal(corps.model, 'claude-sonnet-5-5', a)
+    assert.equal(corps.output_config.effort, 'medium', a)
+    assert.ok(corps.max_tokens >= 8000, a)
+  }
+  console.log('supports-effort : OK')
 }

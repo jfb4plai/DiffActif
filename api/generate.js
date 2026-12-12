@@ -64,11 +64,11 @@ export default async function handler(req, res) {
       : null
 
   try {
-    // Actions CUA : modèle, budget et format sont réglés dans _cua.js.
+    // Actions CUA et adaptation des supports : modèle, budget et format sont réglés dans _cua.js.
     const cua = MAX_TOKENS_CUA[action] ? parametresCua(action) : null
     const reglages = cua?.corps ?? {
       model: 'claude-haiku-5-5',
-      max_tokens: action === 'appliquer_au' ? 4096 : action === 'adapter_activite' ? 2000 : action === 'verifier_exercice' ? 800 : 1200,
+      max_tokens: 1200,
       ...(outputConfig ? { output_config: outputConfig } : {}),
     }
     const response = await fetch('https://api.anthropic.com/v1/messages', {
