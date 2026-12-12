@@ -33,6 +33,8 @@ const MODES = { oral: 'Oral', ardoise: 'Ardoise', dessin: 'Dessin', designation:
 export default function PreamorceCours({ contexte = {}, freins = '', onPret, onModifie, onTextes, noms = [], genere = false }) {
   const [cours, setCours] = useState('')
   const [doutes, setDoutes] = useState(0)
+  // PDF plus long que la limite de lecture : reste affiché tant que ce fichier est la source du texte.
+  const [coupure, setCoupure] = useState(null)
   const [lecture, setLecture] = useState(false)
   const [notions, setNotions] = useState([])
   const [motsTexte, setMotsTexte] = useState('')
@@ -86,6 +88,7 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
     try {
       const r = await extractFile(f)
       setCours(r.text ?? ''); setDoutes(r.hasDoutes ? r.nbDoutes : 0)
+      setCoupure(r.pageWarning ?? null)
       modifie()
     } catch (err) { setErreur(err.message || 'Lecture du fichier impossible.') }
     setLecture(false)
@@ -156,6 +159,12 @@ export default function PreamorceCours({ contexte = {}, freins = '', onPret, onM
           <input id="pre-fichier" type="file" disabled={lecture} className="text-base"
             accept=".pdf,.docx,.jpg,.jpeg,.png,.webp" onChange={lireFichier} />
         </Champ>
+        {coupure && (
+          <p role="alert" className="text-base rounded-xl border border-orange-300 bg-orange-50 px-3 py-2 text-gray-800">
+            <strong>PDF de {coupure.total} pages : seules les {coupure.extracted} premières ont été lues.</strong>{' '}
+            Collez la suite à la fin du texte ci-dessous, ou faites une séquence par partie.
+          </p>
+        )}
         {doutes > 0 && (
           <p className="text-base rounded-xl border border-jfb-rose px-3 py-2 text-gray-800">
             {doutes} passage(s) douteux dans la lecture. Relisez le texte ci-dessous et corrigez-le avant d'extraire.
