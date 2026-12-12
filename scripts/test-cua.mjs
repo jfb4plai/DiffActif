@@ -190,8 +190,8 @@ console.log('cua30 : OK')
     assert.ok(parametresCua(a).corps.max_tokens >= 8000, a)
   }
   for (const a of ['cua_questions', 'cua_extraire', 'cua_preamorce', 'cua_juger']) {
-    assert.equal(parametresCua(a).corps.model, 'claude-haiku-5-5', a)
-    assert.deepEqual(parametresCua(a).corps.thinking, { type: 'disabled' }, a)
+    assert.equal(parametresCua(a).corps.model, 'claude-sonnet-5-5', a)
+    assert.ok(parametresCua(a).corps.max_tokens >= 3000, a)
   }
   assert.equal(parametresCua('creer_sequence').corps.output_config.format, undefined)
   console.log('parametres : OK')
@@ -206,4 +206,11 @@ console.log('cua30 : OK')
   const sys = systemCua('cua_verifier', '')
   for (const attendu of ['exactitude des faits', 'une par une', 'TOUTES les erreurs']) assert.ok(sys.includes(attendu), attendu)
   console.log('verification-faits : OK')
+}
+
+// Préamorce : la réponse grandit avec le nombre de notions (huit observées, coupées à 2000 tokens).
+{
+  const { parametresCua } = await import('../api/_cua.js')
+  assert.ok(parametresCua('cua_preamorce').corps.max_tokens >= 10000)
+  console.log('preamorce-taille : OK')
 }

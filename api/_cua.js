@@ -48,37 +48,26 @@ export const SCHEMAS_CUA = {
   ...SCHEMAS_SINGULARITE,
 }
 
-/** Actions où une erreur de fond coûte : rédaction, correction, relecture, vérification, séquence. */
-const ACTIONS_SONNET = new Set(['cua_propositions', 'creer_sequence', 'cua_relire', 'cua_verifier'])
-
 /**
- * Corps et en-têtes propres à une action CUA.
- * Sonnet : `disabled` est refusé par l'API ; réflexion adaptative à effort bas, avec repli en cas de refus.
- * Haiku (questions, extraction, préamorce, juge) : réflexion coupée, sinon elle peut épuiser
- * max_tokens sans rien écrire.
+ * Corps et en-têtes propres à une action CUA : tout passe par Sonnet.
+ * `disabled` est refusé par l'API ; réflexion adaptative à effort bas, avec repli en cas de refus.
  */
 export function parametresCua(action) {
   const max_tokens = MAX_TOKENS_CUA[action]
   const format = SCHEMAS_CUA[action] ? { type: 'json_schema', schema: SCHEMAS_CUA[action] } : null
-  if (ACTIONS_SONNET.has(action)) {
-    return {
-      corps: { model: 'claude-sonnet-5-5', max_tokens, thinking: { type: 'adaptive' }, fallbacks: 'default', output_config: { effort: 'low', ...(format ? { format } : {}) } },
-      entetes: { 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-    }
-  }
   return {
-    corps: { model: 'claude-haiku-5-5', max_tokens, thinking: { type: 'disabled' }, ...(format ? { output_config: { format } } : {}) },
-    entetes: {},
+    corps: { model: 'claude-sonnet-5-5', max_tokens, thinking: { type: 'adaptive' }, fallbacks: 'default', output_config: { effort: 'low', ...(format ? { format } : {}) } },
+    entetes: { 'anthropic-beta': 'server-side-fallback-2026-07-01' },
   }
 }
 
 export const MAX_TOKENS_CUA = {
-  cua_questions: 900,
+  cua_questions: 3000,
   cua_propositions: 16000,
   creer_sequence: 8000,
-  cua_extraire: 1500,
-  cua_preamorce: 2000,
-  cua_juger: 1500,
+  cua_extraire: 5000,
+  cua_preamorce: 10000, // cinq champs par notion, réflexion comprise
+  cua_juger: 5000,
   cua_relire: 8000,
   cua_verifier: 8000,
 }
