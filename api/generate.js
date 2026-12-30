@@ -65,10 +65,9 @@ export default async function handler(req, res) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: MAX_TOKENS_CUA[action] ?? (action === 'appliquer_au' ? 4096 : action === 'adapter_activite' ? 2000 : action === 'verifier_exercice' ? 800 : 1200),
-        // temperature: 0 — sans ça, deux passages du même document divergent.
-        temperature: 0,
+        model: 'claude-haiku-5-5',
+        thinking: { type: 'disabled' },
+        max_tokens: MAX_TOKENS_CUA[action] ?? (action === 'appliquer_au' ? 5600 : action === 'adapter_activite' ? 2700 : action === 'verifier_exercice' ? 1100 : 1600),
         system: systemPrompt,
         messages: [{ role: 'user', content: userMessage }],
         ...(outputConfig ? { output_config: outputConfig } : {}),
@@ -84,6 +83,7 @@ export default async function handler(req, res) {
     }
 
     const data = await response.json()
+    if (data.stop_reason === 'refusal') return res.status(502).json({ error: "L’IA a refusé de traiter ce contenu. Reformulez votre demande." })
     const text = data.content?.[0]?.text ?? ''
     // Une sortie CUA coupée serait incomplète (JSON illisible ou séquence tronquée).
     if (MAX_TOKENS_CUA[action] && data.stop_reason === 'max_tokens') {
